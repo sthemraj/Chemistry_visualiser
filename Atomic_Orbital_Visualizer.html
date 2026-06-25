@@ -1,0 +1,1902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orbital Reader — Atomic Orbital Visualizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<style>
+  :root{
+    --bg: #0a0d12;
+    --panel: #11161d;
+    --panel-2: #151b23;
+    --border: #232c36;
+    --text: #cdd6e0;
+    --text-dim: #6b7785;
+    --pos: #ff7a4d;   /* positive lobe / accent */
+    --neg: #46d9ff;   /* negative lobe / accent */
+    --glow-pos: rgba(255,122,77,0.25);
+    --glow-neg: rgba(70,217,255,0.25);
+    --nucleus: #fff3c4;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html,body{
+    margin:0; padding:0; height:100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    overflow: hidden;
+  }
+
+  #app{
+    display:grid;
+    grid-template-columns: 310px 1fr;
+    grid-template-rows: 64px 1fr;
+    height:100vh;
+    width:100vw;
+  }
+
+  /* HEADER */
+  header{
+    grid-column: 1 / 3;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, var(--panel), var(--bg));
+  }
+  .brand{
+    display:flex; align-items:baseline; gap:10px;
+  }
+  .brand h1{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    font-size: 19px;
+    letter-spacing: 0.5px;
+    margin:0;
+    color:#eef2f6;
+  }
+  .brand .tag{
+    font-size:11px;
+    color: var(--text-dim);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .readout{
+    display:flex; gap: 18px; align-items:center;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .mode-toggle{
+    display:flex; border:1px solid var(--border); border-radius: 6px; overflow:hidden;
+  }
+  .mode-toggle button{
+    background: transparent; color: var(--text-dim); border:none;
+    font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:1px;
+    padding: 8px 14px; cursor:pointer; text-transform:uppercase;
+  }
+  .mode-toggle button.active{
+    background: var(--panel-2); color:#eef2f6;
+    box-shadow: inset 0 -2px 0 var(--pos);
+  }
+
+  /* SIDEBAR */
+  aside{
+    border-right:1px solid var(--border);
+    background: var(--panel);
+    overflow-y:auto;
+    padding: 16px 14px 0;
+    display:flex;
+    flex-direction:column;
+  }
+  #shell-groups{ flex:1; }
+  .shell-group{
+    margin-bottom: 16px;
+  }
+  .shell-group .shell-label{
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin: 0 0 8px 2px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .shell-group .shell-label::after{
+    content:'';
+    flex:1; height:1px; background: var(--border);
+  }
+  .shell-label .quick{
+    font-size:10px; letter-spacing:0.5px; text-transform:none;
+    color: var(--text-dim); cursor:pointer; flex-shrink:0;
+    border:1px solid var(--border); border-radius:4px; padding:1px 6px;
+  }
+  .shell-label .quick:hover{ color:#eef2f6; border-color:#3a4554; }
+
+  .orbital-row{
+    width:100%;
+    display:flex; align-items:center; gap:9px;
+    background: var(--panel-2);
+    border:1px solid var(--border);
+    border-radius:6px;
+    padding: 7px 9px;
+    margin-bottom:6px;
+    color: var(--text);
+    font-family:'IBM Plex Mono',monospace;
+    transition: border-color .15s, background .15s;
+  }
+  .orbital-row:hover{ border-color:#3a4554; }
+  .orbital-row.focused{
+    border-color: var(--pos);
+    background: linear-gradient(90deg, rgba(255,122,77,0.10), transparent);
+  }
+  .orbital-row input[type=checkbox]{
+    width:15px; height:15px; flex-shrink:0;
+    accent-color: var(--neg);
+    cursor:pointer;
+  }
+  .orbital-row .clickzone{
+    flex:1; display:flex; align-items:center; gap:8px; cursor:pointer;
+  }
+  .orbital-row .badge{
+    font-size: 10px;
+    color: var(--bg);
+    background: #9aa6b3;
+    border-radius:3px;
+    padding: 2px 5px;
+    font-weight:600;
+    min-width: 42px;
+    text-align:center;
+    flex-shrink:0;
+  }
+  .orbital-row.focused .badge{ background: var(--pos); }
+  .orbital-row .label{ font-size:13px; color:#eef2f6; font-weight:500; }
+  .orbital-row .qn-small{ margin-left:auto; font-size:10px; color: var(--text-dim); }
+
+  .legend{
+    margin: 10px 0 14px;
+    padding: 12px;
+    border:1px solid var(--border);
+    border-radius:6px;
+    background: var(--panel-2);
+    font-size:11px;
+    color: var(--text-dim);
+    line-height:1.6;
+  }
+  .legend .row{ display:flex; align-items:center; gap:8px; margin-bottom:4px;}
+  .legend .dot{ width:9px; height:9px; border-radius:50%; flex-shrink:0;}
+  .legend .dot.pos{ background: var(--pos); box-shadow:0 0 6px var(--glow-pos);}
+  .legend .dot.neg{ background: var(--neg); box-shadow:0 0 6px var(--glow-neg);}
+  .legend .dot.nucleus{ background: var(--nucleus); box-shadow:0 0 6px rgba(255,243,196,0.5);}
+  .legend .swatch{ width:14px; height:2px; flex-shrink:0; }
+
+  #compare-bar{
+    position:sticky; bottom:0;
+    background: var(--panel);
+    border-top:1px solid var(--border);
+    padding: 12px 0 16px;
+    margin-top:auto;
+  }
+  #compare-bar .count{
+    font-size:12px; color:#eef2f6; margin-bottom:8px;
+  }
+  #compare-bar .count strong{ color: var(--neg); }
+  #compare-bar .actions{ display:flex; gap:8px; }
+  #compare-bar button{
+    flex:1;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px; letter-spacing:0.5px; text-transform:uppercase;
+    border-radius:6px; padding: 9px 0; cursor:pointer;
+    border:1px solid var(--border);
+    background: var(--panel-2); color: var(--text);
+  }
+  #compare-bar button.primary{
+    background: var(--neg); color:#06222b; border-color: var(--neg); font-weight:600;
+  }
+  #compare-bar button.primary:disabled{
+    background: var(--panel-2); color: var(--text-dim); border-color: var(--border); cursor:not-allowed;
+  }
+  #compare-bar button:hover:not(:disabled){ filter:brightness(1.08); }
+
+  /* MAIN VIEWPORT */
+  main{
+    position:relative;
+    overflow:hidden;
+    background: radial-gradient(ellipse at 50% 40%, #0d1117 0%, #060809 70%);
+  }
+  #single-wrap, #gallery-wrap{
+    position:absolute; inset:0;
+  }
+  #gallery-wrap{ display:none; }
+
+  #single-canvas, #gallery-canvas, #single-cross-canvas, #gallery-cross-canvas{
+    width:100%; height:100%; display:block;
+  }
+
+  .panel-controls{
+    position:absolute;
+    bottom: 18px; left: 18px;
+    display:flex; align-items:center; gap:16px;
+    background: rgba(17,22,29,0.85);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding: 10px 16px;
+    backdrop-filter: blur(6px);
+    font-size:12px;
+  }
+  .ctrl-item{ display:flex; align-items:center; gap:8px; }
+  .reset-btn{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px; letter-spacing:0.5px; text-transform:uppercase;
+    background: var(--panel-2); color: var(--text);
+    border:1px solid var(--border); border-radius:6px;
+    padding: 7px 12px; cursor:pointer;
+  }
+  .reset-btn:hover{ border-color: var(--neg); color:#eef2f6; }
+  .render-btn{
+    flex:1;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px; letter-spacing:0.3px; text-transform:uppercase;
+    background: var(--panel-2); color: var(--text-dim);
+    border:1px solid var(--border); border-radius:6px;
+    padding: 8px 6px; cursor:pointer; text-align:center;
+  }
+  .render-btn.active{ border-color: var(--pos); color:#eef2f6;
+    background: linear-gradient(90deg, rgba(255,122,77,0.12), transparent); }
+  .render-btn:hover{ border-color:#3a4554; }
+  .node-btn{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px; letter-spacing:0.3px; text-transform:uppercase;
+    background: var(--panel-2); color: var(--text-dim);
+    border:1px solid var(--border); border-radius:6px;
+    padding: 7px 11px; cursor:pointer;
+  }
+  .node-btn.active{ border-color: var(--neg); color:#eef2f6;
+    background: linear-gradient(90deg, rgba(70,217,255,0.12), transparent); }
+  .node-btn:hover{ border-color:#3a4554; }
+  .toggle-switch{
+    width:34px; height:18px; border-radius:10px;
+    background:#2a3340; position:relative; cursor:pointer;
+    transition: background .15s;
+    flex-shrink:0;
+  }
+  .toggle-switch.on{ background: var(--pos); }
+  .toggle-switch .knob{
+    width:14px; height:14px; border-radius:50%; background:#eef2f6;
+    position:absolute; top:2px; left:2px;
+    transition: left .15s;
+  }
+  .toggle-switch.on .knob{ left:18px; }
+  input[type=range]{ width:90px; accent-color: var(--pos); }
+  .label-faint{ color: var(--text-dim); }
+
+  .single-title{
+    position:absolute; top:18px; left:18px;
+    font-family:'Space Grotesk', sans-serif;
+  }
+  .single-title h2{ margin:0; font-size:26px; color:#eef2f6; font-weight:700; }
+  .single-title .sub{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px; color: var(--text-dim); margin-top:4px;
+    letter-spacing: 0.5px;
+  }
+
+  #gallery-overlay{ position:absolute; inset:0; pointer-events:none; }
+  .gallery-label{
+    position:absolute;
+    font-size: 11px;
+    color: #eef2f6;
+    background: rgba(10,13,18,0.55);
+    padding: 3px 7px;
+    border-radius: 4px;
+    pointer-events:none;
+    font-family:'IBM Plex Mono', monospace;
+    letter-spacing:0.5px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .hint{
+    position:absolute; top:18px; right:18px;
+    font-size: 11px; color: var(--text-dim);
+    text-align:right;
+    max-width:230px;
+    line-height:1.5;
+  }
+
+  #compare-empty{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    text-align:center;
+    color: var(--text-dim);
+    font-size:13px;
+    flex-direction:column;
+    gap:10px;
+    padding: 0 40px;
+  }
+  #compare-empty strong{ color:#eef2f6; font-family:'Space Grotesk',sans-serif; font-size:16px; }
+
+  #loading{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    background: var(--bg);
+    color: var(--text-dim);
+    font-size:13px;
+    letter-spacing:1px;
+    z-index: 50;
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header>
+    <div class="brand">
+      <h1>ORBITAL READER</h1>
+      <span class="tag">hydrogenic wavefunction viewer</span>
+    </div>
+    <div class="readout">
+      <span id="qn-readout">n=1 &nbsp; l=0 (s) &nbsp; m=0</span>
+      <div class="mode-toggle">
+        <button id="btn-single" class="active">Single</button>
+        <button id="btn-gallery">Compare</button>
+      </div>
+    </div>
+  </header>
+
+  <aside>
+    <div class="legend" id="render-style-box" style="margin:0 0 14px;">
+      <div style="font-size:10px; letter-spacing:2px; color:var(--text-dim); text-transform:uppercase; margin-bottom:8px;">Render Style</div>
+      <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
+        <button id="btn-render-cloud" class="render-btn active">Electron Cloud</button>
+        <button id="btn-render-surface" class="render-btn">Boundary Surface</button>
+        <button id="btn-render-cross" class="render-btn">2D Cross-Section</button>
+      </div>
+      <div class="ctrl-item" id="iso-level-wrap" style="display:none;">
+        <span class="label-faint">Surface level</span>
+        <input type="range" id="iso-level" min="0.06" max="0.55" step="0.01" value="0.22">
+      </div>
+    </div>
+    <div class="legend" id="nodes-box" style="margin:0 0 14px;">
+      <div style="font-size:10px; letter-spacing:2px; color:var(--text-dim); text-transform:uppercase; margin-bottom:8px;">Nodes</div>
+      <div id="node-buttons" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+      <div id="node-empty-msg" style="font-size:11px; color:var(--text-dim); margin-top:6px; display:none;">This orbital has no nodes.</div>
+    </div>
+    <div id="shell-groups"></div>
+    <div class="legend" id="legend-box"></div>
+    <div id="compare-bar">
+      <div class="count"><strong id="selected-count">0</strong> orbital(s) selected for comparison</div>
+      <div class="actions">
+        <button id="btn-clear-selection">Clear</button>
+        <button id="btn-view-compare" class="primary" disabled>View Compare</button>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="loading">CALCULATING PROBABILITY DENSITIES…</div>
+
+    <div id="single-wrap">
+      <div class="single-title">
+        <h2 id="single-name">1s</h2>
+        <div class="sub" id="single-sub">n=1, l=0, m=0 — spherically symmetric, no angular or radial nodes</div>
+      </div>
+      <div class="hint">Drag to rotate · Scroll to zoom<br/>Right-drag to pan</div>
+      <canvas id="single-canvas"></canvas>
+      <canvas id="single-cross-canvas" style="display:none;"></canvas>
+      <div class="panel-controls">
+        <div class="ctrl-item" id="single-cloud-controls">
+          <span class="label-faint">Auto-rotate</span>
+          <div class="toggle-switch on" id="toggle-autorotate"><div class="knob"></div></div>
+        </div>
+        <div class="ctrl-item" id="single-speed-controls">
+          <span class="label-faint">Speed</span>
+          <input type="range" id="rotate-speed" min="0" max="3" step="0.05" value="0.6">
+        </div>
+        <div class="ctrl-item" id="single-points-controls">
+          <span class="label-faint">Points</span>
+          <input type="range" id="point-density" min="5000" max="40000" step="1000" value="22000">
+        </div>
+        <div class="ctrl-item" id="single-plane-controls" style="display:none;">
+          <span class="label-faint">Slice plane</span>
+          <select id="single-cross-plane">
+            <option value="xy">xy plane (z = 0)</option>
+            <option value="xz">xz plane (y = 0)</option>
+            <option value="yz">yz plane (x = 0)</option>
+          </select>
+        </div>
+        <div class="ctrl-item" id="single-sharpness-controls" style="display:none;">
+          <span class="label-faint">Smooth ↔ Boundary</span>
+          <input type="range" id="single-cross-sharpness" min="0" max="1" step="0.05" value="0">
+        </div>
+        <button id="btn-reset-single" class="reset-btn">Reset View</button>
+      </div>
+    </div>
+
+    <div id="gallery-wrap">
+      <div id="compare-empty">
+        <strong>Nothing selected yet</strong>
+        <span>Check the box next to any orbitals in the sidebar — for example<br/>all five 3d orbitals — then click "View Compare".</span>
+      </div>
+      <canvas id="gallery-canvas"></canvas>
+      <canvas id="gallery-cross-canvas" style="display:none;"></canvas>
+      <div id="gallery-overlay"></div>
+      <div class="hint">Drag a panel to rotate it · Scroll to zoom that panel<br/>Click without dragging to open it in Single view</div>
+      <div class="panel-controls">
+        <div class="ctrl-item" id="gallery-cloud-controls">
+          <span class="label-faint">Auto-rotate</span>
+          <div class="toggle-switch on" id="toggle-autorotate-g"><div class="knob"></div></div>
+        </div>
+        <div class="ctrl-item" id="gallery-speed-controls">
+          <span class="label-faint">Speed</span>
+          <input type="range" id="rotate-speed-g" min="0" max="3" step="0.05" value="0.6">
+        </div>
+        <div class="ctrl-item" id="gallery-points-controls">
+          <span class="label-faint">Points</span>
+          <input type="range" id="point-density-g" min="1000" max="15000" step="500" value="3200">
+        </div>
+        <div class="ctrl-item" id="gallery-sharpness-controls" style="display:none;">
+          <span class="label-faint">Smooth ↔ Boundary</span>
+          <input type="range" id="gallery-cross-sharpness" min="0" max="1" step="0.05" value="0">
+        </div>
+        <button id="btn-reset-gallery" class="reset-btn">Reset View</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ---------------------------------------------------------
+   1. ORBITAL DEFINITIONS
+   Simplified hydrogen-like wavefunctions (a0 = 1 units).
+   Each psi(x,y,z) preserves correct angular & radial node
+   structure; absolute normalization is irrelevant since we
+   sample proportional to psi^2 and renormalize by its max.
+--------------------------------------------------------- */
+const ORBITALS = [
+  { id:'1s',  shell:'n = 1', n:1, l:0, m:0, label:'1s',  box:6,
+    desc:'spherically symmetric — no angular or radial nodes',
+    psi: (x,y,z,r)=> Math.exp(-r),
+    nodeDefs: [] },
+
+  { id:'2s',  shell:'n = 2', n:2, l:0, m:0, label:'2s',  box:14,
+    desc:'spherical, 1 radial node (sign change at r≈2a₀)',
+    psi: (x,y,z,r)=> (2-r)*Math.exp(-r/2),
+    nodeDefs: [ { type:'sphere', r:2 } ] },
+
+  { id:'2pz', shell:'n = 2', n:2, l:1, m:0, label:'2p_z', box:14,
+    desc:'dumbbell along z — 1 angular (planar) node',
+    psi: (x,y,z,r)=> z*Math.exp(-r/2),
+    nodeDefs: [ { type:'plane', normal:[0,0,1] } ] },
+  { id:'2px', shell:'n = 2', n:2, l:1, m:1, label:'2p_x', box:14,
+    desc:'dumbbell along x — 1 angular (planar) node',
+    psi: (x,y,z,r)=> x*Math.exp(-r/2),
+    nodeDefs: [ { type:'plane', normal:[1,0,0] } ] },
+  { id:'2py', shell:'n = 2', n:2, l:1, m:-1, label:'2p_y', box:14,
+    desc:'dumbbell along y — 1 angular (planar) node',
+    psi: (x,y,z,r)=> y*Math.exp(-r/2),
+    nodeDefs: [ { type:'plane', normal:[0,1,0] } ] },
+
+  { id:'3s',  shell:'n = 3', n:3, l:0, m:0, label:'3s',  box:28,
+    desc:'spherical, 2 radial nodes',
+    psi: (x,y,z,r)=> (27-18*r+2*r*r)*Math.exp(-r/3),
+    nodeDefs: [ { type:'sphere', r:1.902 }, { type:'sphere', r:7.098 } ] },
+
+  { id:'3pz', shell:'n = 3', n:3, l:1, m:0, label:'3p_z', box:28,
+    desc:'dumbbell along z, plus 1 radial node',
+    psi: (x,y,z,r)=> z*(6-r)*Math.exp(-r/3),
+    nodeDefs: [ { type:'sphere', r:6 }, { type:'plane', normal:[0,0,1] } ] },
+  { id:'3px', shell:'n = 3', n:3, l:1, m:1, label:'3p_x', box:28,
+    desc:'dumbbell along x, plus 1 radial node',
+    psi: (x,y,z,r)=> x*(6-r)*Math.exp(-r/3),
+    nodeDefs: [ { type:'sphere', r:6 }, { type:'plane', normal:[1,0,0] } ] },
+  { id:'3py', shell:'n = 3', n:3, l:1, m:-1, label:'3p_y', box:28,
+    desc:'dumbbell along y, plus 1 radial node',
+    psi: (x,y,z,r)=> y*(6-r)*Math.exp(-r/3),
+    nodeDefs: [ { type:'sphere', r:6 }, { type:'plane', normal:[0,1,0] } ] },
+
+  { id:'3dz2', shell:'n = 3', n:3, l:2, m:0, label:'3d_z²', box:28,
+    desc:'donut + 2 lobes along z (the "dz²" shape)',
+    psi: (x,y,z,r)=> (3*z*z-r*r)*Math.exp(-r/3),
+    nodeDefs: [ { type:'cone', sign:1 }, { type:'cone', sign:-1 } ] },
+  { id:'3dxz', shell:'n = 3', n:3, l:2, m:1, label:'3d_xz', box:28,
+    desc:'4-lobed clover in the xz plane',
+    psi: (x,y,z,r)=> x*z*Math.exp(-r/3),
+    nodeDefs: [ { type:'plane', normal:[1,0,0] }, { type:'plane', normal:[0,0,1] } ] },
+  { id:'3dyz', shell:'n = 3', n:3, l:2, m:-1, label:'3d_yz', box:28,
+    desc:'4-lobed clover in the yz plane',
+    psi: (x,y,z,r)=> y*z*Math.exp(-r/3),
+    nodeDefs: [ { type:'plane', normal:[0,1,0] }, { type:'plane', normal:[0,0,1] } ] },
+  { id:'3dxy', shell:'n = 3', n:3, l:2, m:-2, label:'3d_xy', box:28,
+    desc:'4-lobed clover in the xy plane',
+    psi: (x,y,z,r)=> x*y*Math.exp(-r/3),
+    nodeDefs: [ { type:'plane', normal:[1,0,0] }, { type:'plane', normal:[0,1,0] } ] },
+  { id:'3dx2y2', shell:'n = 3', n:3, l:2, m:2, label:'3d_x²-y²', box:28,
+    desc:'4-lobed clover along the x/y axes',
+    psi: (x,y,z,r)=> (x*x-y*y)*Math.exp(-r/3),
+    nodeDefs: [ { type:'plane', normal:[1,-1,0] }, { type:'plane', normal:[1,1,0] } ] },
+];
+
+const COL_POS = new THREE.Color('#ff7a4d');
+const COL_NEG = new THREE.Color('#46d9ff');
+const AXIS_COLORS = { x:'#9aa6b3', y:'#7fd9a8', z:'#8aa6ff' };
+const AXIS_LINE_COLOR = '#475160';
+const NUCLEUS_COLOR = '#fff3c4';
+
+/* ---------------------------------------------------------
+   2. REJECTION SAMPLING — point cloud ~ |psi|^2
+--------------------------------------------------------- */
+function estimateMaxPsi2(psi, box){
+  let max = 1e-9;
+  const N = 36;
+  for(let i=0;i<N;i++){
+    const x = -box + (2*box*i)/(N-1);
+    for(let j=0;j<N;j++){
+      const y = -box + (2*box*j)/(N-1);
+      for(let k=0;k<N;k++){
+        const z = -box + (2*box*k)/(N-1);
+        const r = Math.sqrt(x*x+y*y+z*z);
+        const v = psi(x,y,z,r);
+        const v2 = v*v;
+        if(v2>max) max=v2;
+      }
+    }
+  }
+  return max*1.05;
+}
+
+function sampleOrbital(orbitalDef, count){
+  const { psi, box } = orbitalDef;
+  const maxPsi2 = estimateMaxPsi2(psi, box);
+  const maxAbs = Math.sqrt(maxPsi2);
+  const positions = new Float32Array(count*3);
+  const colors = new Float32Array(count*3);
+  let got = 0;
+  let attempts = 0;
+  const maxAttempts = count * 400;
+  while(got < count && attempts < maxAttempts){
+    attempts++;
+    const x = (Math.random()*2-1)*box;
+    const y = (Math.random()*2-1)*box;
+    const z = (Math.random()*2-1)*box;
+    const r = Math.sqrt(x*x+y*y+z*z);
+    const v = psi(x,y,z,r);
+    const p = (v*v)/maxPsi2;
+    if(Math.random() < p){
+      const idx = got*3;
+      positions[idx]=x; positions[idx+1]=y; positions[idx+2]=z;
+      const c = v >= 0 ? COL_POS : COL_NEG;
+      colors[idx]=c.r; colors[idx+1]=c.g; colors[idx+2]=c.b;
+      got++;
+    }
+  }
+  // Radius that contains ~98% of the rendered points — used to frame the
+  // camera so the *whole* density is visible by default (ignoring a few
+  // far outlier points from the long exponential tail).
+  const dists = new Float32Array(got);
+  for(let i=0;i<got;i++){
+    const idx = i*3;
+    dists[i] = Math.sqrt(positions[idx]**2 + positions[idx+1]**2 + positions[idx+2]**2);
+  }
+  Array.prototype.sort.call(dists, (a,b)=>a-b);
+  const fitRadius = got>0 ? dists[Math.floor(got*0.98)] : box*0.5;
+
+  return {
+    positions: positions.subarray(0, got*3),
+    colors: colors.subarray(0, got*3),
+    box,
+    fitRadius,
+    maxAbs
+  };
+}
+
+const sampleCache = {};
+
+function ensureSample(id, count, hi){
+  if(!sampleCache[id]) sampleCache[id] = {};
+  const cache = sampleCache[id];
+  const key = hi ? 'positionsHi' : 'positionsLo';
+  const colKey = hi ? 'colorsHi' : 'colorsLo';
+  const countKey = hi ? 'countHi' : 'countLo';
+  const radKey = hi ? 'fitRadiusHi' : 'fitRadiusLo';
+  if(cache[key] && cache[countKey] === count) return;
+  const orbital = ORBITALS.find(o=>o.id===id);
+  const result = sampleOrbital(orbital, count);
+  cache[key] = result.positions;
+  cache[colKey] = result.colors;
+  cache[countKey] = count;
+  cache[radKey] = result.fitRadius;
+  cache.maxAbs = result.maxAbs; // intrinsic to the orbital, independent of hi/lo sample count
+}
+
+/* Camera distance that frames a sphere of the given radius inside the
+   45-degree-vertical-FOV camera, with a little breathing room. */
+function distanceToFrame(radius){
+  const halfFovRad = (45/2) * Math.PI/180;
+  // Margin needs to cover the axis label sprites, which sit beyond the
+  // point cloud itself (at ~1.33x the fit radius) — 1.55x keeps them
+  // comfortably inside the frame without needing to zoom out.
+  return (radius / Math.tan(halfFovRad)) * 1.55;
+}
+
+/* Canonical "home" orientation: x → screen-right (east), z → screen-up
+   (north), y → straight through the screen (depth/toward viewer). Used
+   for the initial view and restored by the Reset View buttons. */
+const DEFAULT_DIR = new THREE.Vector3(0.55, -0.65, 0.45).normalize();
+const DEFAULT_UP = new THREE.Vector3(0, 0, 1);
+
+/* ---------------------------------------------------------
+   3. AXES + NUCLEUS HELPERS (shared by every scene/cell)
+--------------------------------------------------------- */
+function makeAxisLabelSprite(text, colorHex){
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.font = '600 40px IBM Plex Mono, monospace';
+  ctx.fillStyle = colorHex;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 32, 34);
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent:true, depthWrite:false });
+  return new THREE.Sprite(mat);
+}
+
+function createAxesGroup(extent){
+  const group = new THREE.Group();
+  const radius = Math.max(extent * 0.012, 0.035); // slightly thicker, solid cylinders render reliably everywhere
+
+  const axes = [
+    { axis:'x', dir:[1,0,0], color: AXIS_COLORS.x, label:'x', rot:[0,0,Math.PI/2] },
+    { axis:'y', dir:[0,1,0], color: AXIS_COLORS.y, label:'y', rot:[0,0,0] },
+    { axis:'z', dir:[0,0,1], color: AXIS_COLORS.z, label:'z', rot:[Math.PI/2,0,0] },
+  ];
+
+  axes.forEach(ax=>{
+    const [dx,dy,dz] = ax.dir;
+
+    const cyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, extent*2, 8),
+      new THREE.MeshBasicMaterial({ color: AXIS_LINE_COLOR, transparent:true, opacity:0.7 })
+    );
+    cyl.rotation.set(...ax.rot);
+    group.add(cyl);
+
+    // arrow tip cone at the positive end
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(radius*2.4, extent*0.06, 10),
+      new THREE.MeshBasicMaterial({ color: ax.color })
+    );
+    cone.position.set(dx*extent, dy*extent, dz*extent);
+    if(dx) cone.rotation.z = -Math.PI/2;
+    if(dz) cone.rotation.x = Math.PI/2;
+    group.add(cone);
+
+    // axis label sprite just beyond the tip
+    const sprite = makeAxisLabelSprite(ax.label, ax.color);
+    const labelScale = Math.max(extent*0.09, 0.5);
+    sprite.scale.set(labelScale, labelScale, 1);
+    sprite.position.set(dx*extent*1.16, dy*extent*1.16, dz*extent*1.16);
+    group.add(sprite);
+  });
+
+  return group;
+}
+
+function createNucleusGroup(extent){
+  const group = new THREE.Group();
+  const r = Math.min(Math.max(extent*0.025, 0.1), 0.4);
+
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(r, 16, 16),
+    new THREE.MeshBasicMaterial({ color: NUCLEUS_COLOR })
+  );
+  group.add(core);
+
+  // soft additive glow halo
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(64,64,0,64,64,64);
+  grad.addColorStop(0, 'rgba(255,243,196,0.9)');
+  grad.addColorStop(1, 'rgba(255,243,196,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,128,128);
+  const tex = new THREE.CanvasTexture(c);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent:true, depthWrite:false, blending: THREE.AdditiveBlending
+  }));
+  glow.scale.set(r*7, r*7, 1);
+  group.add(glow);
+
+  return group;
+}
+
+/* ---------------------------------------------------------
+   3a-bis. NODAL SURFACES — radial nodes render as translucent
+   spheres, angular nodes as translucent planes (or, for d_z²,
+   a pair of cones). Each gets a numbered label sprite.
+--------------------------------------------------------- */
+const NODE_LABEL_COLORS = ['#ffd166', '#9bb3ff', '#ff9ed1'];
+
+function makeNodeNumberSprite(num){
+  const c = document.createElement('canvas'); c.width=72; c.height=72;
+  const ctx = c.getContext('2d');
+  const color = NODE_LABEL_COLORS[(num-1) % NODE_LABEL_COLORS.length];
+  ctx.beginPath(); ctx.arc(36,36,30,0,Math.PI*2);
+  ctx.fillStyle='rgba(13,17,23,0.88)'; ctx.fill();
+  ctx.lineWidth=3; ctx.strokeStyle=color; ctx.stroke();
+  ctx.font='700 32px IBM Plex Mono, monospace';
+  ctx.fillStyle=color; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(String(num),36,38);
+  const tex = new THREE.CanvasTexture(c); tex.minFilter=THREE.LinearFilter;
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false }));
+}
+
+function createNodeMesh(def, extent, number){
+  const group = new THREE.Group();
+  const labelColor = NODE_LABEL_COLORS[(number-1) % NODE_LABEL_COLORS.length];
+
+  if(def.type === 'sphere'){
+    const mat = new THREE.MeshBasicMaterial({ color:'#ffffff', transparent:true, opacity:0.15, side:THREE.DoubleSide, depthWrite:false });
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(def.r, 40, 28), mat));
+    const wireGeom = new THREE.WireframeGeometry(new THREE.SphereGeometry(def.r, 16, 12));
+    group.add(new THREE.LineSegments(wireGeom, new THREE.LineBasicMaterial({ color:labelColor, transparent:true, opacity:0.4 })));
+    const label = makeNodeNumberSprite(number);
+    const s = Math.max(extent*0.1, 0.55);
+    label.scale.set(s,s,1);
+    label.position.set(0, def.r, 0);
+    group.add(label);
+
+  } else if(def.type === 'plane'){
+    const size = extent*2.6;
+    const normal = new THREE.Vector3(...def.normal).normalize();
+    const planeGeom = new THREE.PlaneGeometry(size, size, 1, 1);
+    const mat = new THREE.MeshBasicMaterial({ color:'#ffffff', transparent:true, opacity:0.13, side:THREE.DoubleSide, depthWrite:false });
+    const mesh = new THREE.Mesh(planeGeom, mat);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1), normal);
+    mesh.quaternion.copy(q);
+    group.add(mesh);
+    const wire = new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.PlaneGeometry(size,size,6,6)), new THREE.LineBasicMaterial({ color:labelColor, transparent:true, opacity:0.3 }));
+    wire.quaternion.copy(q);
+    group.add(wire);
+    // anchor the label off-center, in-plane, so it doesn't sit exactly on the axis
+    const up = Math.abs(normal.dot(new THREE.Vector3(0,1,0)))>0.9 ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,1,0);
+    const tangent = new THREE.Vector3().crossVectors(normal, up).normalize();
+    const label = makeNodeNumberSprite(number);
+    const s = Math.max(extent*0.1, 0.55);
+    label.scale.set(s,s,1);
+    label.position.copy(tangent.multiplyScalar(extent*0.92));
+    group.add(label);
+
+  } else if(def.type === 'cone'){
+    const halfAngle = Math.acos(1/Math.sqrt(3)); // ≈54.7° — node angle for the d_z² orbital
+    const height = extent;
+    const radius = height*Math.tan(halfAngle);
+    const geom = new THREE.ConeGeometry(radius, height, 40, 1, true);
+    geom.translate(0, -height/2, 0); // apex -> origin, opens along -Y
+    geom.rotateX(def.sign>0 ? -Math.PI/2 : Math.PI/2); // opens along +Z or -Z
+    const mat = new THREE.MeshBasicMaterial({ color:'#ffffff', transparent:true, opacity:0.16, side:THREE.DoubleSide, depthWrite:false });
+    group.add(new THREE.Mesh(geom, mat));
+    const wireGeom2 = new THREE.ConeGeometry(radius, height, 24, 1, true);
+    wireGeom2.translate(0,-height/2,0); wireGeom2.rotateX(def.sign>0 ? -Math.PI/2 : Math.PI/2);
+    group.add(new THREE.LineSegments(new THREE.WireframeGeometry(wireGeom2), new THREE.LineBasicMaterial({ color:labelColor, transparent:true, opacity:0.35 })));
+    const label = makeNodeNumberSprite(number);
+    const s = Math.max(extent*0.1, 0.55);
+    label.scale.set(s,s,1);
+    label.position.set(radius*0.72, def.sign*height*0.65, 0);
+    group.add(label);
+  }
+
+  return group;
+}
+
+/* Rebuilds the node overlay for one group (Single view's singleGroup,
+   or one Compare-view cell's group) according to the global nodeMode. */
+function applyNodesToGroup(group, store, orbitalId, extent){
+  store.forEach(obj=> group.remove(obj));
+  store.length = 0;
+  if(nodeMode === 'none') return;
+  const orbital = ORBITALS.find(o=>o.id===orbitalId);
+  const defs = orbital.nodeDefs;
+  if(!defs || defs.length === 0) return;
+
+  let indices;
+  if(nodeMode === 'all') indices = defs.map((_,i)=>i);
+  else { // numeric 1-based index
+    if(nodeMode > defs.length) return; // this orbital doesn't have that many nodes
+    indices = [nodeMode-1];
+  }
+  indices.forEach(i=>{
+    const obj = createNodeMesh(defs[i], extent, i+1);
+    group.add(obj);
+    store.push(obj);
+  });
+}
+
+
+/* ---------------------------------------------------------
+   3b. BOUNDARY SURFACE (isosurface) — volumetric ray-marched
+       shader alternative to the point cloud, for the same 14
+       orbitals. uOrbitalType indexes directly into ORBITALS.
+--------------------------------------------------------- */
+const ISO_VERTEX = `
+  varying vec3 vWorldPos;
+  void main(){
+    vec4 wp = modelMatrix * vec4(position,1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+const ISO_FRAGMENT = `
+  uniform vec3 uCameraPos;
+  uniform mat4 uInvModel;
+  uniform int uOrbitalType;
+  uniform float uIso;
+  uniform float uMaxDist;
+  varying vec3 vWorldPos;
+
+  float psi(vec3 p){
+    float r = length(p);
+    float rr = r*r;
+    if(uOrbitalType==0)  return exp(-r);                                    // 1s
+    if(uOrbitalType==1)  return (2.0-r)*exp(-r*0.5);                        // 2s
+    if(uOrbitalType==2)  return p.z*exp(-r*0.5);                            // 2pz
+    if(uOrbitalType==3)  return p.x*exp(-r*0.5);                            // 2px
+    if(uOrbitalType==4)  return p.y*exp(-r*0.5);                            // 2py
+    if(uOrbitalType==5)  return (27.0-18.0*r+2.0*rr)*exp(-r/3.0);           // 3s
+    if(uOrbitalType==6)  return p.z*(6.0-r)*exp(-r/3.0);                    // 3pz
+    if(uOrbitalType==7)  return p.x*(6.0-r)*exp(-r/3.0);                    // 3px
+    if(uOrbitalType==8)  return p.y*(6.0-r)*exp(-r/3.0);                    // 3py
+    if(uOrbitalType==9)  return (3.0*p.z*p.z-rr)*exp(-r/3.0);               // 3dz2
+    if(uOrbitalType==10) return p.x*p.z*exp(-r/3.0);                        // 3dxz
+    if(uOrbitalType==11) return p.y*p.z*exp(-r/3.0);                        // 3dyz
+    if(uOrbitalType==12) return p.x*p.y*exp(-r/3.0);                        // 3dxy
+    return (p.x*p.x-p.y*p.y)*exp(-r/3.0);                                   // 3dx2-y2
+  }
+
+  void main(){
+    // March in the mesh's own local (un-rotated) space so the density
+    // field rotates rigidly with the box, instead of staying fixed in
+    // world space while the box spins around it.
+    vec3 localEntry = (uInvModel * vec4(vWorldPos, 1.0)).xyz;
+    vec3 localCam   = (uInvModel * vec4(uCameraPos, 1.0)).xyz;
+    vec3 dir = normalize(localEntry - localCam);
+    vec3 pos = localEntry;
+
+    float stepSize = uMaxDist/110.0;
+    float prevVal = abs(psi(pos));
+    bool hit = false;
+    vec3 hitPos;
+    for(int i=0;i<110;i++){
+      pos += dir*stepSize;
+      float val = abs(psi(pos));
+      if(!hit && prevVal<uIso && val>=uIso){ hit=true; hitPos=pos; break; }
+      prevVal = val;
+    }
+    if(!hit) discard;
+
+    float e = 0.06;
+    float dx = abs(psi(hitPos+vec3(e,0,0))) - abs(psi(hitPos-vec3(e,0,0)));
+    float dy = abs(psi(hitPos+vec3(0,e,0))) - abs(psi(hitPos-vec3(0,e,0)));
+    float dz = abs(psi(hitPos+vec3(0,0,e))) - abs(psi(hitPos-vec3(0,0,e)));
+    vec3 normal = normalize(vec3(dx,dy,dz));
+    vec3 lightDir = normalize(vec3(0.45,0.7,0.55));
+    float diff = max(dot(normal, lightDir), 0.0)*0.7 + 0.3;
+
+    float signv = psi(hitPos);
+    vec3 base = signv >= 0.0 ? vec3(1.0,0.478,0.302) : vec3(0.275,0.851,1.0);
+    gl_FragColor = vec4(base*diff, 1.0);
+  }
+`;
+
+let isoLevelFraction = 0.22;
+let renderMode = 'cloud'; // 'cloud' | 'surface' — applies to both Single and Compare views
+let nodeMode = 'none';    // 'none' | 'all' | 1-based integer — which nodal surface(s) to show
+
+function createIsoMesh(orbital, cache){
+  const halfSize = cache.fitRadius * 1.3;
+  const uniforms = {
+    uCameraPos: { value: new THREE.Vector3() },
+    uInvModel: { value: new THREE.Matrix4() },
+    uOrbitalType: { value: ORBITALS.findIndex(o=>o.id===orbital.id) },
+    uIso: { value: cache.maxAbs * isoLevelFraction },
+    uMaxDist: { value: halfSize*2*1.9 }
+  };
+  const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: ISO_VERTEX, fragmentShader: ISO_FRAGMENT, side: THREE.FrontSide });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(halfSize*2, halfSize*2, halfSize*2), mat);
+  mesh.userData.isIso = true;
+  mesh.userData.uniforms = uniforms;
+  return mesh;
+}
+
+/* Updates an iso mesh's per-frame uniforms (camera position + inverse
+   model matrix) so the shader keeps marching correctly as the mesh
+   (and its parent group) rotate. No-op for plain point clouds. */
+function updateIsoUniforms(obj, camera){
+  if(!obj || !obj.userData.isIso) return;
+  obj.updateMatrixWorld(true);
+  obj.userData.uniforms.uCameraPos.value.copy(camera.position);
+  obj.userData.uniforms.uInvModel.value.copy(obj.matrixWorld).invert();
+}
+
+/* ---------------------------------------------------------
+   3c. 2D CROSS-SECTION — a flat slice of psi through the
+   nucleus, drawn as a heatmap (coral = positive, cyan =
+   negative). No 3D scene needed; this is plain canvas 2D.
+--------------------------------------------------------- */
+let crossPlane = 'xy';
+let crossPlaneTouched = false;
+let crossSharpness = 0; // 0 = smooth gradient (original look), 1 = crisp boundary outline
+
+function defaultPlaneFor(orbital){
+  // Pick a slice that actually shows the orbital's lobes — i.e. a plane
+  // where its wavefunction isn't identically zero. Mapped explicitly per
+  // orbital id rather than by substring match: a naive `id.includes('xy')`
+  // check previously misfired on '3dxy' (which contains the substring
+  // "xy") and routed it into the z-axis branch, landing it on the xz
+  // plane (y=0) — exactly the plane where x·y is zero everywhere.
+  switch(orbital.id){
+    case '2px': case '3px':  return 'xz';
+    case '2py': case '3py':  return 'yz';
+    case '2pz': case '3pz':  return 'xz';
+    case '3dz2':             return 'xz';
+    case '3dxz':              return 'xz';
+    case '3dyz':              return 'yz';
+    case '3dxy':              return 'xy';
+    case '3dx2y2':            return 'xy';
+    default:                  return 'xy'; // 1s, 2s, 3s — spherically symmetric, any plane works
+  }
+}
+
+/* Where a node's 3D surface intersects a given 2D slice plane:
+   - a radial node (sphere of radius r) always cuts a circle of radius r
+   - a planar angular node cuts a straight line through the origin,
+     UNLESS it coincides with the slice plane itself (handled elsewhere
+     by the "psi ≈ 0 everywhere" message)
+   - the d_z² cone nodes cut two lines through the origin if the slice
+     plane contains the z-axis (xz or yz), or just the single apex point
+     if the slice is the xy plane (perpendicular to the cone's axis) */
+function nodeCurvesForPlane(nodeDef, plane){
+  const sliceNormal = plane==='xy' ? [0,0,1] : plane==='xz' ? [0,1,0] : [1,0,0];
+  const toUV = (v)=> plane==='xy' ? [v[0],v[1]] : plane==='xz' ? [v[0],v[2]] : [v[1],v[2]];
+  const norm = (v)=>{ const L=Math.hypot(v[0],v[1],v[2])||1; return [v[0]/L,v[1]/L,v[2]/L]; };
+  const cross3 = (a,b)=> [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+
+  if(nodeDef.type === 'sphere'){
+    return [{ kind:'circle', r: nodeDef.r }];
+  }
+  if(nodeDef.type === 'plane'){
+    const n = norm(nodeDef.normal);
+    const dir = cross3(n, sliceNormal);
+    if(Math.hypot(dir[0],dir[1],dir[2]) < 1e-6) return []; // coincides with the slice plane
+    const [du,dv] = toUV(norm(dir));
+    return [{ kind:'line', du, dv }];
+  }
+  if(nodeDef.type === 'cone'){
+    if(plane === 'xy') return []; // degenerates to the single apex point — not drawable
+    const theta = Math.acos(1/Math.sqrt(3));
+    const s = nodeDef.sign;
+    const horiz = plane === 'xz' ? [Math.sin(theta),0,s*Math.cos(theta)] : [0,Math.sin(theta),s*Math.cos(theta)];
+    const mirror = plane === 'xz' ? [-Math.sin(theta),0,s*Math.cos(theta)] : [0,-Math.sin(theta),s*Math.cos(theta)];
+    const [du1,dv1] = toUV(horiz);
+    const [du2,dv2] = toUV(mirror);
+    return [{ kind:'line', du:du1, dv:dv1 }, { kind:'line', du:du2, dv:dv2 }];
+  }
+  return [];
+}
+
+function drawNodeOverlay2D(ctx, orbital, plane, W, H, scale, cx, cy){
+  if(nodeMode === 'none') return;
+  const defs = orbital.nodeDefs;
+  if(!defs || defs.length === 0) return;
+
+  let indices;
+  if(nodeMode === 'all') indices = defs.map((_,i)=>i);
+  else {
+    if(nodeMode > defs.length) return;
+    indices = [nodeMode-1];
+  }
+
+  const diag = Math.hypot(W,H) / scale; // world-space half-length long enough to span the canvas
+
+  indices.forEach(i=>{
+    const color = NODE_LABEL_COLORS[i % NODE_LABEL_COLORS.length];
+    const curves = nodeCurvesForPlane(defs[i], plane);
+    curves.forEach(curve=>{
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.6, Math.min(W,H)*0.005);
+      ctx.setLineDash([Math.max(5,Math.min(W,H)*0.018), Math.max(4,Math.min(W,H)*0.013)]);
+      ctx.globalAlpha = 0.85;
+      if(curve.kind === 'circle'){
+        ctx.beginPath();
+        ctx.arc(cx, cy, curve.r*scale, 0, Math.PI*2);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(cx - curve.du*diag*scale, cy + curve.dv*diag*scale);
+        ctx.lineTo(cx + curve.du*diag*scale, cy - curve.dv*diag*scale);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+  });
+}
+
+function drawCrossSectionOnCanvas(canvas, orbital, plane){
+  // Auto-size from clientWidth/Height only when the canvas is actually
+  // attached to the page — a detached offscreen canvas (used for each
+  // Compare-view cell) always reports clientWidth/Height as 0, which
+  // would otherwise make this silently draw nothing.
+  if(canvas.isConnected){
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if(w>0 && h>0){
+      if(canvas.width !== w) canvas.width = w;
+      if(canvas.height !== h) canvas.height = h;
+    }
+  }
+  const W = canvas.width, H = canvas.height;
+  if(W===0 || H===0) return;
+  const ctx = canvas.getContext('2d');
+
+  ensureSample(orbital.id, 3000, false);
+  const cache = sampleCache[orbital.id];
+  const half = cache.fitRadiusLo * 1.5;
+  const maxAbs = cache.maxAbs;
+
+  const img = ctx.createImageData(W,H);
+  const bg = [13,17,23];
+  let sliceMaxAbs = 0;
+  // Edge softness shrinks as the slider moves from Smooth (0) toward
+  // Boundary (1) — both ends render the SAME concept: the 2D outline
+  // where |psi| crosses the Surface-level threshold, exactly like a flat
+  // slice through the 3D Boundary Surface. Only the blur on that edge
+  // changes, not the underlying shape.
+  const edgeWidth = 0.22 - 0.21*crossSharpness;
+
+  // Single uniform world-units-per-pixel scale for BOTH axes, based on
+  // the shorter screen dimension. Using W and H independently (as before)
+  // stretched the image whenever the canvas wasn't square — which is why
+  // a perfectly spherical s orbital was rendering as an oval: 'main' is
+  // wider than tall, so x and y were getting different effective scales.
+  const scale = Math.min(W,H) / (2*half);
+
+  for(let py=0; py<H; py++){
+    const v = (H/2 - py) / scale;
+    for(let px=0; px<W; px++){
+      const u = (px - W/2) / scale;
+      let x,y,z;
+      if(plane==='xy'){ x=u; y=v; z=0; }
+      else if(plane==='xz'){ x=u; y=0; z=v; }
+      else { y=u; z=v; x=0; } // yz
+
+      const r = Math.sqrt(x*x+y*y+z*z);
+      const val = orbital.psi(x,y,z,r);
+      const absVal = Math.abs(val);
+      if(absVal > sliceMaxAbs) sliceMaxAbs = absVal;
+
+      const frac = absVal / maxAbs;
+      let edge = (frac - (isoLevelFraction - edgeWidth)) / (2*edgeWidth);
+      edge = Math.max(0, Math.min(1, edge));
+      edge = edge*edge*(3-2*edge); // smoothstep
+
+      let r8,g8,b8;
+      if(val>=0){
+        r8 = bg[0] + (255-bg[0])*edge;
+        g8 = bg[1] + (122-bg[1])*edge;
+        b8 = bg[2] + (77-bg[2])*edge;
+      } else {
+        r8 = bg[0] + (70-bg[0])*edge;
+        g8 = bg[1] + (217-bg[1])*edge;
+        b8 = bg[2] + (255-bg[2])*edge;
+      }
+      const idx = (py*W+px)*4;
+      img.data[idx]=r8; img.data[idx+1]=g8; img.data[idx+2]=b8; img.data[idx+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+
+  // A handful of orbitals (e.g. 3d_xy on the xz or yz plane) are exactly
+  // zero on certain planes by symmetry — flag it instead of leaving a
+  // silent, confusing blank slice.
+  if(sliceMaxAbs < maxAbs * 0.02){
+    ctx.fillStyle = 'rgba(10,13,18,0.82)';
+    ctx.fillRect(0,0,W,H);
+
+    ctx.font = Math.max(12, Math.min(W,H)*0.038)+'px IBM Plex Mono, monospace';
+    ctx.fillStyle = '#ff7a4d';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('ψ ≈ 0 everywhere on this plane', W/2, H/2 - 12);
+    ctx.fillStyle = '#6b7785';
+    ctx.font = Math.max(10, Math.min(W,H)*0.028)+'px IBM Plex Mono, monospace';
+    ctx.fillText('try a different slice plane', W/2, H/2 + 14);
+    return;
+  }
+
+  const cx=W/2, cy=H/2;
+
+  // Nodal surfaces (if any are toggled on) drawn under the nucleus/axes
+  drawNodeOverlay2D(ctx, orbital, plane, W, H, scale, cx, cy);
+
+  const dotR = Math.max(2.5, Math.min(W,H)*0.012);
+  ctx.beginPath(); ctx.arc(cx,cy,dotR,0,Math.PI*2);
+  ctx.fillStyle='#fff3c4'; ctx.shadowColor='#fff3c4'; ctx.shadowBlur=8; ctx.fill(); ctx.shadowBlur=0;
+
+  // Axes use the EXACT same proportions as createAxesGroup() in the 3D
+  // views (radius, cone size, label scale, tip distance), just projected
+  // into this plane's pixel space via the same `scale` factor used for
+  // the density itself — so thickness/arrows/labels line up visually
+  // with the 3D Boundary Surface and Electron Cloud views.
+  const labelMap = { xy:['x','y'], xz:['x','z'], yz:['y','z'] };
+  const [hLabel, vLabel] = labelMap[plane];
+
+  const axisExtent = cache.fitRadiusLo * 1.15; // matches createAxesGroup's `extent` exactly
+  const lineRadiusW = Math.max(axisExtent*0.012, 0.035);
+  const coneRadiusW = lineRadiusW * 2.4;
+  const coneHeightW = axisExtent * 0.06;
+  const labelScaleW = Math.max(axisExtent*0.09, 0.5);
+
+  function drawAxis(letter, dirX, dirY){
+    const color = AXIS_COLORS[letter];
+    const tipDist = axisExtent * scale;
+    const tipX = cx + dirX*tipDist, tipY = cy + dirY*tipDist;
+
+    ctx.strokeStyle = AXIS_LINE_COLOR;
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = Math.max(1, lineRadiusW*2*scale);
+    ctx.beginPath();
+    ctx.moveTo(cx - dirX*tipDist, cy - dirY*tipDist);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    const halfW = coneRadiusW*scale, len = coneHeightW*scale;
+    const perpX = -dirY, perpY = dirX;
+    const baseX = tipX - dirX*len, baseY = tipY - dirY*len;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(baseX + perpX*halfW, baseY + perpY*halfW);
+    ctx.lineTo(baseX - perpX*halfW, baseY - perpY*halfW);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    // bare colored text, no badge/border — matches the 3D label sprite
+    const labelDist = axisExtent*1.16*scale;
+    const lx = cx + dirX*labelDist, ly = cy + dirY*labelDist;
+    const fontPx = Math.max(10, labelScaleW*scale*0.85);
+    ctx.font = '700 '+Math.round(fontPx)+'px IBM Plex Mono, monospace';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle = color;
+    ctx.fillText(letter, lx, ly);
+  }
+
+  drawAxis(hLabel, 1, 0);
+  drawAxis(vLabel, 0, -1);
+}
+
+function refreshSingleCrossSection(){
+  const orbital = ORBITALS.find(o=>o.id===currentOrbitalId);
+  if(!crossPlaneTouched) crossPlane = defaultPlaneFor(orbital);
+  document.getElementById('single-cross-plane').value = crossPlane;
+  drawCrossSectionOnCanvas(document.getElementById('single-cross-canvas'), orbital, crossPlane);
+
+  document.getElementById('single-name').textContent = orbital.label.replace(/_/g,'');
+  document.getElementById('single-sub').textContent = `n=${orbital.n}, l=${orbital.l} (${lFromNum(orbital.l)}), m=${orbital.m} — flat slice through the ${crossPlane} plane`;
+  document.getElementById('qn-readout').innerHTML = `n=${orbital.n} &nbsp; l=${orbital.l} (${lFromNum(orbital.l)}) &nbsp; m=${orbital.m}`;
+}
+
+function refreshGalleryCrossSection(){
+  const canvas = document.getElementById('gallery-cross-canvas');
+  const w = mainEl.clientWidth, h = mainEl.clientHeight;
+  if(canvas.width !== w) canvas.width = w;
+  if(canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0a0d12'; ctx.fillRect(0,0,w,h);
+
+  const ids = Array.from(selectedIds);
+  if(ids.length===0) return;
+  const cols = Math.max(1, Math.min(Math.ceil(Math.sqrt(ids.length)) + (ids.length>9?1:0), 5));
+  const rows = Math.ceil(ids.length/cols);
+  const cellW = w/cols, cellH = h/rows;
+
+  ids.forEach((id,i)=>{
+    const orbital = ORBITALS.find(o=>o.id===id);
+    const col = i % cols, row = Math.floor(i/cols);
+    const x = col*cellW, y = row*cellH;
+    const tmp = document.createElement('canvas');
+    tmp.width = Math.max(10, Math.floor(cellW)-6);
+    tmp.height = Math.max(10, Math.floor(cellH)-6);
+    // Each orbital gets its own natural slice plane — comparing different
+    // orbitals on one shared plane is broken by definition, since most
+    // planes are an exact zero-node for at least some orbitals (e.g. the
+    // xy plane is identically zero for every p_z-type orbital).
+    const cellPlane = defaultPlaneFor(orbital);
+    drawCrossSectionOnCanvas(tmp, orbital, cellPlane);
+    ctx.drawImage(tmp, x+3, y+3);
+    ctx.font='11px IBM Plex Mono, monospace';
+    const labelText = orbital.label.replace(/_/g,'') + ' · ' + cellPlane;
+    ctx.fillStyle='rgba(10,13,18,0.6)';
+    ctx.fillRect(x+8, y+8, labelText.length*7.2+12, 18);
+    ctx.fillStyle='#eef2f6'; ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+    ctx.fillText(labelText, x+14, y+21);
+  });
+}
+
+
+const shellGroupsEl = document.getElementById('shell-groups');
+let shellBuckets = {};
+ORBITALS.forEach(o=>{
+  shellBuckets[o.shell] = shellBuckets[o.shell] || [];
+  shellBuckets[o.shell].push(o);
+});
+
+let currentOrbitalId = '1s';
+const selectedIds = new Set(['3dz2','3dxz','3dyz','3dxy','3dx2y2']); // default: the five d orbitals
+
+function lFromNum(l){ return ['s','p','d','f'][l] || l; }
+
+function buildSidebar(){
+  shellGroupsEl.innerHTML = '';
+  Object.keys(shellBuckets).forEach(shellKey=>{
+    const group = document.createElement('div');
+    group.className = 'shell-group';
+    const label = document.createElement('div');
+    label.className = 'shell-label';
+    label.innerHTML = `<span>${shellKey}</span><span class="quick" data-shell="${shellKey}">select all</span>`;
+    group.appendChild(label);
+
+    shellBuckets[shellKey].forEach(o=>{
+      const row = document.createElement('div');
+      row.className = 'orbital-row' + (o.id===currentOrbitalId ? ' focused':'');
+      row.dataset.id = o.id;
+      row.innerHTML = `
+        <input type="checkbox" id="chk-${o.id}" ${selectedIds.has(o.id) ? 'checked':''}/>
+        <div class="clickzone">
+          <span class="badge">${lFromNum(o.l)}-type</span>
+          <span class="label">${o.label.replace(/_/g,'')}</span>
+          <span class="qn-small">m=${o.m}</span>
+        </div>
+      `;
+      row.querySelector('.clickzone').addEventListener('click', ()=> selectOrbital(o.id));
+      row.querySelector('input').addEventListener('change', (e)=>{
+        if(e.target.checked) selectedIds.add(o.id); else selectedIds.delete(o.id);
+        updateCompareBarUI();
+        if(currentMainMode==='gallery'){
+          refreshNodeButtons();
+          if(renderMode==='cross') refreshGalleryVisualState();
+        }
+      });
+      group.appendChild(row);
+    });
+
+    label.querySelector('.quick').addEventListener('click', ()=>{
+      const ids = shellBuckets[shellKey].map(o=>o.id);
+      const allSelected = ids.every(id=>selectedIds.has(id));
+      ids.forEach(id=> allSelected ? selectedIds.delete(id) : selectedIds.add(id));
+      ids.forEach(id=>{ const cb = document.getElementById('chk-'+id); if(cb) cb.checked = !allSelected; });
+      updateCompareBarUI();
+      if(currentMainMode==='gallery'){
+        refreshNodeButtons();
+        if(renderMode==='cross') refreshGalleryVisualState();
+      }
+    });
+
+    shellGroupsEl.appendChild(group);
+  });
+
+  document.getElementById('legend-box').innerHTML = `
+    <div class="row"><div class="dot pos"></div> positive phase (ψ &gt; 0)</div>
+    <div class="row"><div class="dot neg"></div> negative phase (ψ &lt; 0)</div>
+    <div class="row"><div class="dot nucleus"></div> nucleus (origin)</div>
+    <div class="row"><div class="swatch" style="background:${AXIS_COLORS.x}"></div> x &nbsp;
+      <div class="swatch" style="background:${AXIS_COLORS.y}"></div> y &nbsp;
+      <div class="swatch" style="background:${AXIS_COLORS.z}"></div> z</div>
+    <div style="margin-top:6px;">Point density ∝ |ψ|² — denser regions are<br/>where the electron is most likely found.</div>
+  `;
+
+  updateCompareBarUI();
+}
+
+function refreshFocusHighlight(){
+  document.querySelectorAll('.orbital-row').forEach(row=>{
+    row.classList.toggle('focused', row.dataset.id===currentOrbitalId);
+  });
+}
+
+function updateCompareBarUI(){
+  document.getElementById('selected-count').textContent = selectedIds.size;
+  document.getElementById('btn-view-compare').disabled = selectedIds.size===0;
+}
+
+document.getElementById('btn-clear-selection').addEventListener('click', ()=>{
+  selectedIds.clear();
+  document.querySelectorAll('.orbital-row input[type=checkbox]').forEach(cb=> cb.checked=false);
+  updateCompareBarUI();
+  if(currentMainMode==='gallery'){
+    refreshNodeButtons();
+    if(renderMode==='cross') refreshGalleryVisualState();
+  }
+});
+document.getElementById('btn-view-compare').addEventListener('click', ()=>{
+  setMode('gallery');
+});
+
+/* ---------------------------------------------------------
+   5. THREE.JS — SINGLE VIEW
+--------------------------------------------------------- */
+const singleCanvas = document.getElementById('single-canvas');
+const singleRenderer = new THREE.WebGLRenderer({ canvas: singleCanvas, antialias:true, alpha:true });
+singleRenderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+
+const singleScene = new THREE.Scene();
+const singleCamera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+singleCamera.position.set(0, 6, 22);
+
+const singleControls = new OrbitControls(singleCamera, singleCanvas);
+singleControls.enableDamping = true;
+singleControls.dampingFactor = 0.08;
+
+const singleGroup = new THREE.Group();
+singleScene.add(singleGroup);
+singleScene.add(new THREE.AmbientLight(0xffffff, 0.15));
+
+let singleVisualObj = null;
+let singleAxesObj = null;
+let singleNucleusObj = null;
+let singleNodeObjs = [];
+let singleExtent = 1;
+
+function setSingleOrbital(id){
+  const orbital = ORBITALS.find(o=>o.id===id);
+  const count = parseInt(document.getElementById('point-density').value, 10);
+  ensureSample(id, count, true);
+
+  if(singleVisualObj){ singleGroup.remove(singleVisualObj); singleVisualObj.geometry.dispose(); singleVisualObj.material.dispose(); }
+  if(singleAxesObj){ singleGroup.remove(singleAxesObj); }
+  if(singleNucleusObj){ singleGroup.remove(singleNucleusObj); }
+  singleNodeObjs.forEach(obj=> singleGroup.remove(obj));
+  singleNodeObjs.length = 0;
+
+  const cache = sampleCache[id];
+
+  if(renderMode === 'cloud'){
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(cache.positionsHi,3));
+    geom.setAttribute('color', new THREE.BufferAttribute(cache.colorsHi,3));
+    const mat = new THREE.PointsMaterial({
+      size: Math.max(0.05, cache.fitRadiusHi/280),
+      vertexColors:true,
+      transparent:true,
+      opacity:0.85,
+      depthWrite:false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation:true
+    });
+    singleVisualObj = new THREE.Points(geom, mat);
+  } else {
+    singleVisualObj = createIsoMesh(orbital, { fitRadius: cache.fitRadiusHi, maxAbs: cache.maxAbs });
+  }
+  singleGroup.add(singleVisualObj);
+
+  const extent = cache.fitRadiusHi * 1.15;
+  singleExtent = extent;
+  singleAxesObj = createAxesGroup(extent);
+  singleGroup.add(singleAxesObj);
+  singleNucleusObj = createNucleusGroup(extent);
+  singleGroup.add(singleNucleusObj);
+  applyNodesToGroup(singleGroup, singleNodeObjs, id, extent);
+
+  singleGroup.rotation.set(0,0,0);
+  const dist = distanceToFrame(cache.fitRadiusHi);
+  singleCamera.up.copy(DEFAULT_UP);
+  singleCamera.position.copy(DEFAULT_DIR).multiplyScalar(dist);
+  singleControls.target.set(0,0,0);
+  singleControls.update();
+  singleControls.saveState(); // so the Reset View button returns here, not to (0,6,22)
+
+  document.getElementById('single-name').textContent = orbital.label.replace(/_/g,'');
+  document.getElementById('single-sub').textContent = `n=${orbital.n}, l=${orbital.l} (${lFromNum(orbital.l)}), m=${orbital.m} — ${orbital.desc}`;
+  document.getElementById('qn-readout').innerHTML = `n=${orbital.n} &nbsp; l=${orbital.l} (${lFromNum(orbital.l)}) &nbsp; m=${orbital.m}`;
+}
+
+/* ---------------------------------------------------------
+   6. THREE.JS — COMPARE VIEW (multi-viewport, single renderer)
+      Built dynamically from whatever the user has checked.
+--------------------------------------------------------- */
+const galleryCanvas = document.getElementById('gallery-canvas');
+const galleryRenderer = new THREE.WebGLRenderer({ canvas: galleryCanvas, antialias:true, alpha:true });
+galleryRenderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));
+galleryRenderer.setScissorTest(true);
+
+let galleryCells = [];
+let lastBuiltSelectionKey = null;
+let galleryPointDensity = 3200;
+
+function buildGalleryCellFor(orbital){
+  const scene = new THREE.Scene();
+  scene.add(new THREE.AmbientLight(0xffffff, 0.15));
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+  const group = new THREE.Group();
+  scene.add(group);
+
+  ensureSample(orbital.id, galleryPointDensity, false);
+  const cache = sampleCache[orbital.id];
+
+  let visualObj;
+  if(renderMode === 'cloud'){
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(cache.positionsLo,3));
+    geom.setAttribute('color', new THREE.BufferAttribute(cache.colorsLo,3));
+    const mat = new THREE.PointsMaterial({
+      size: Math.max(0.08, cache.fitRadiusLo/180),
+      vertexColors:true,
+      transparent:true,
+      opacity:0.85,
+      depthWrite:false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation:true
+    });
+    visualObj = new THREE.Points(geom, mat);
+  } else {
+    visualObj = createIsoMesh(orbital, { fitRadius: cache.fitRadiusLo, maxAbs: cache.maxAbs });
+  }
+  group.add(visualObj);
+
+  const extent = cache.fitRadiusLo * 1.15;
+  group.add(createAxesGroup(extent));
+  group.add(createNucleusGroup(extent));
+  const nodeObjs = [];
+  applyNodesToGroup(group, nodeObjs, orbital.id, extent);
+
+  const dist = distanceToFrame(cache.fitRadiusLo);
+  camera.up.copy(DEFAULT_UP);
+  camera.position.copy(DEFAULT_DIR).multiplyScalar(dist);
+  camera.lookAt(0,0,0);
+
+  return {
+    orbital, scene, camera, group, visualObj, nodeObjs, extent,
+    defaultCameraPos: camera.position.clone(),
+    defaultUp: camera.up.clone()
+  };
+}
+
+function resetGalleryView(){
+  galleryCells.forEach(cell=>{
+    cell.group.rotation.set(0,0,0);
+    cell.camera.up.copy(cell.defaultUp);
+    cell.camera.position.copy(cell.defaultCameraPos);
+    cell.camera.lookAt(0,0,0);
+  });
+}
+
+function rebuildGalleryCells(force){
+  const ids = Array.from(selectedIds);
+  const key = ids.slice().sort().join(',') + '|' + renderMode;
+  if(!force && key === lastBuiltSelectionKey) return;
+  lastBuiltSelectionKey = key;
+
+  // dispose old
+  galleryCells.forEach(cell=>{
+    cell.scene.traverse(obj=>{
+      if(obj.geometry) obj.geometry.dispose();
+      if(obj.material) obj.material.dispose();
+    });
+  });
+
+  galleryCells = ids.map(id=> buildGalleryCellFor(ORBITALS.find(o=>o.id===id)));
+  computeGalleryLayout();
+}
+
+const galleryOverlay = document.getElementById('gallery-overlay');
+let galleryLayout = [];
+
+function computeGalleryLayout(){
+  const w = mainEl.clientWidth;
+  const h = mainEl.clientHeight;
+  const n = galleryCells.length;
+  if(n===0){ galleryLayout = []; galleryOverlay.innerHTML=''; return; }
+  const cols = Math.min(n, Math.ceil(Math.sqrt(n)) + (n>9?1:0)) || 1;
+  const colsFinal = Math.max(1, Math.min(cols, 5));
+  const rows = Math.ceil(n / colsFinal);
+  const cellW = w/colsFinal;
+  const cellH = h/rows;
+
+  galleryLayout = galleryCells.map((cell,i)=>{
+    const col = i % colsFinal;
+    const row = Math.floor(i/colsFinal);
+    return {
+      x: col*cellW, yTop: row*cellH,
+      yBottom: h - (row+1)*cellH,
+      w: cellW, h: cellH
+    };
+  });
+
+  galleryCells.forEach((cell, i)=>{
+    const rect = galleryLayout[i];
+    cell.camera.aspect = rect.w/rect.h;
+    cell.camera.updateProjectionMatrix();
+  });
+
+  galleryOverlay.innerHTML = '';
+  galleryLayout.forEach((rect, i)=>{
+    const div = document.createElement('div');
+    div.className = 'gallery-label';
+    div.style.left = (rect.x+8) + 'px';
+    div.style.top = (rect.yTop+8) + 'px';
+    div.textContent = galleryCells[i].orbital.label.replace(/_/g,'');
+    galleryOverlay.appendChild(div);
+  });
+}
+
+function cellIndexAtClientPos(clientX, clientY){
+  const rect = galleryCanvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  for(let i=0;i<galleryLayout.length;i++){
+    const c = galleryLayout[i];
+    if(x>=c.x && x<=c.x+c.w && y>=c.yTop && y<=c.yTop+c.h) return i;
+  }
+  return -1;
+}
+
+// Scroll to zoom an individual orbital panel (dollies that cell's camera in/out)
+galleryCanvas.addEventListener('wheel', (e)=>{
+  const idx = cellIndexAtClientPos(e.clientX, e.clientY);
+  if(idx === -1) return;
+  e.preventDefault();
+  const cell = galleryCells[idx];
+  const factor = Math.exp(e.deltaY * 0.0012);
+  const newPos = cell.camera.position.clone().multiplyScalar(factor);
+  const dist = newPos.length();
+  const minDist = cell.orbital.box * 0.25;
+  const maxDist = cell.orbital.box * 3.5;
+  if(dist > minDist && dist < maxDist){
+    cell.camera.position.copy(newPos);
+  }
+}, { passive:false });
+
+// Drag to rotate an individual orbital panel; a plain click (no drag) opens it in Single view
+let galleryDrag = null;
+galleryCanvas.addEventListener('pointerdown', (e)=>{
+  const idx = cellIndexAtClientPos(e.clientX, e.clientY);
+  if(idx === -1) return;
+  galleryDrag = { idx, lastX:e.clientX, lastY:e.clientY, moved:0 };
+});
+window.addEventListener('pointermove', (e)=>{
+  if(!galleryDrag) return;
+  const dx = e.clientX - galleryDrag.lastX;
+  const dy = e.clientY - galleryDrag.lastY;
+  galleryDrag.lastX = e.clientX; galleryDrag.lastY = e.clientY;
+  galleryDrag.moved += Math.abs(dx) + Math.abs(dy);
+  const cell = galleryCells[galleryDrag.idx];
+  if(cell){
+    cell.group.rotation.y += dx * 0.01;
+    cell.group.rotation.x += dy * 0.01;
+  }
+});
+window.addEventListener('pointerup', (e)=>{
+  if(!galleryDrag) return;
+  if(galleryDrag.moved < 5){
+    const cell = galleryCells[galleryDrag.idx];
+    if(cell){
+      selectOrbital(cell.orbital.id);
+      setMode('single');
+    }
+  }
+  galleryDrag = null;
+});
+
+/* ---------------------------------------------------------
+   7. MODE SWITCHING / SELECTION
+--------------------------------------------------------- */
+function selectOrbital(id){
+  currentOrbitalId = id;
+  refreshFocusHighlight();
+  if(renderMode === 'cross') refreshSingleCrossSection();
+  else setSingleOrbital(id);
+  refreshNodeButtons();
+}
+
+let currentMainMode = 'single';
+
+function refreshSingleVisualState(){
+  const isCross = renderMode === 'cross';
+  document.getElementById('single-canvas').style.display = isCross ? 'none' : 'block';
+  document.getElementById('single-cross-canvas').style.display = isCross ? 'block' : 'none';
+  document.getElementById('single-cloud-controls').style.display = (renderMode==='cloud') ? 'flex' : 'none';
+  document.getElementById('single-speed-controls').style.display = (renderMode!=='cross') ? 'flex' : 'none';
+  document.getElementById('single-points-controls').style.display = (renderMode==='cloud') ? 'flex' : 'none';
+  document.getElementById('single-plane-controls').style.display = isCross ? 'flex' : 'none';
+  document.getElementById('single-sharpness-controls').style.display = isCross ? 'flex' : 'none';
+  document.getElementById('btn-reset-single').style.display = isCross ? 'none' : 'inline-block';
+  if(isCross) refreshSingleCrossSection();
+  else setSingleOrbital(currentOrbitalId);
+}
+
+function refreshGalleryVisualState(){
+  const isCross = renderMode === 'cross';
+  const has = selectedIds.size > 0;
+  const emptyState = document.getElementById('compare-empty');
+  emptyState.style.display = has ? 'none' : 'flex';
+  document.getElementById('gallery-canvas').style.display = (has && !isCross) ? 'block' : 'none';
+  document.getElementById('gallery-cross-canvas').style.display = (has && isCross) ? 'block' : 'none';
+  document.getElementById('gallery-overlay').style.display = (has && !isCross) ? 'block' : 'none';
+  document.getElementById('gallery-cloud-controls').style.display = (renderMode==='cloud') ? 'flex' : 'none';
+  document.getElementById('gallery-speed-controls').style.display = (!isCross) ? 'flex' : 'none';
+  document.getElementById('gallery-points-controls').style.display = (renderMode==='cloud') ? 'flex' : 'none';
+  document.getElementById('gallery-sharpness-controls').style.display = isCross ? 'flex' : 'none';
+  document.getElementById('btn-reset-gallery').style.display = isCross ? 'none' : 'inline-block';
+  if(!has) return;
+  if(isCross) refreshGalleryCrossSection();
+  else rebuildGalleryCells();
+}
+
+function setMode(mode){
+  currentMainMode = mode;
+  const singleWrap = document.getElementById('single-wrap');
+  const galleryWrap = document.getElementById('gallery-wrap');
+  document.getElementById('btn-single').classList.toggle('active', mode==='single');
+  document.getElementById('btn-gallery').classList.toggle('active', mode==='gallery');
+  if(mode==='single'){
+    singleWrap.style.display='block';
+    galleryWrap.style.display='none';
+    onResize();
+    refreshSingleVisualState();
+  } else {
+    singleWrap.style.display='none';
+    galleryWrap.style.display='block';
+    onResize();
+    refreshGalleryVisualState();
+  }
+  refreshNodeButtons();
+}
+
+document.getElementById('btn-single').addEventListener('click', ()=>setMode('single'));
+document.getElementById('btn-gallery').addEventListener('click', ()=>setMode('gallery'));
+
+/* ---------------------------------------------------------
+   8. AUTO-ROTATE TOGGLES
+--------------------------------------------------------- */
+let autoRotateSingle = true, rotateSpeedSingle = 0.6;
+let autoRotateGallery = true, rotateSpeedGallery = 0.6;
+
+function wireToggle(toggleEl, getSet){
+  toggleEl.addEventListener('click', ()=>{
+    const on = !toggleEl.classList.contains('on');
+    toggleEl.classList.toggle('on', on);
+    getSet(on);
+  });
+}
+wireToggle(document.getElementById('toggle-autorotate'), (on)=> autoRotateSingle = on);
+wireToggle(document.getElementById('toggle-autorotate-g'), (on)=> autoRotateGallery = on);
+
+document.getElementById('rotate-speed').addEventListener('input', e=>{ rotateSpeedSingle = parseFloat(e.target.value); });
+document.getElementById('rotate-speed-g').addEventListener('input', e=>{ rotateSpeedGallery = parseFloat(e.target.value); });
+document.getElementById('point-density-g').addEventListener('change', e=>{
+  galleryPointDensity = parseInt(e.target.value, 10);
+  rebuildGalleryCells(true); // force, since point count changed but selection may not have
+});
+document.getElementById('point-density').addEventListener('change', ()=>{ setSingleOrbital(currentOrbitalId); });
+
+document.getElementById('btn-reset-single').addEventListener('click', ()=>{
+  singleGroup.rotation.set(0,0,0);
+  singleControls.reset(); // restores the position/target saved in setSingleOrbital
+});
+document.getElementById('btn-reset-gallery').addEventListener('click', resetGalleryView);
+
+/* ---------------------------------------------------------
+   8b. RENDER STYLE — Electron Cloud / Boundary Surface / 2D Cross-Section
+   Applies to whichever main view (Single or Compare) is active.
+--------------------------------------------------------- */
+function setRenderMode(mode){
+  if(renderMode === mode) return;
+  renderMode = mode;
+  document.getElementById('btn-render-cloud').classList.toggle('active', mode==='cloud');
+  document.getElementById('btn-render-surface').classList.toggle('active', mode==='surface');
+  document.getElementById('btn-render-cross').classList.toggle('active', mode==='cross');
+  document.getElementById('iso-level-wrap').style.display = (mode==='surface' || mode==='cross') ? 'flex' : 'none';
+
+  if(currentMainMode === 'single') refreshSingleVisualState();
+  else refreshGalleryVisualState();
+}
+document.getElementById('btn-render-cloud').addEventListener('click', ()=> setRenderMode('cloud'));
+document.getElementById('btn-render-surface').addEventListener('click', ()=> setRenderMode('surface'));
+document.getElementById('btn-render-cross').addEventListener('click', ()=> setRenderMode('cross'));
+
+document.getElementById('single-cross-plane').addEventListener('change', e=>{
+  crossPlaneTouched = true;
+  crossPlane = e.target.value;
+  refreshSingleCrossSection();
+});
+
+document.getElementById('iso-level').addEventListener('input', (e)=>{
+  isoLevelFraction = parseFloat(e.target.value);
+  // Cheap in-place update — no need to rebuild geometry, just nudge the
+  // shader's threshold uniform on whichever surfaces currently exist.
+  if(singleVisualObj && singleVisualObj.userData.isIso){
+    const cache = sampleCache[currentOrbitalId];
+    singleVisualObj.userData.uniforms.uIso.value = cache.maxAbs * isoLevelFraction;
+  }
+  galleryCells.forEach(cell=>{
+    if(cell.visualObj && cell.visualObj.userData.isIso){
+      const cache = sampleCache[cell.orbital.id];
+      cell.visualObj.userData.uniforms.uIso.value = cache.maxAbs * isoLevelFraction;
+    }
+  });
+  // Also affects where the boundary line sits in 2D Cross-Section mode.
+  if(renderMode === 'cross'){
+    if(currentMainMode==='single') refreshSingleCrossSection();
+    else if(selectedIds.size>0) refreshGalleryCrossSection();
+  }
+});
+
+document.getElementById('single-cross-sharpness').addEventListener('input', e=>{
+  crossSharpness = parseFloat(e.target.value);
+  document.getElementById('gallery-cross-sharpness').value = crossSharpness;
+  if(currentMainMode==='single') refreshSingleCrossSection();
+  else refreshGalleryCrossSection();
+});
+document.getElementById('gallery-cross-sharpness').addEventListener('input', e=>{
+  crossSharpness = parseFloat(e.target.value);
+  document.getElementById('single-cross-sharpness').value = crossSharpness;
+  if(currentMainMode==='gallery') refreshGalleryCrossSection();
+  else refreshSingleCrossSection();
+});
+
+/* ---------------------------------------------------------
+   8c. NODES — view one nodal surface at a time, all of them
+   at once, or remove them. Works in both Single and Compare.
+--------------------------------------------------------- */
+function nodeCountFor(id){
+  const o = ORBITALS.find(x=>x.id===id);
+  return o && o.nodeDefs ? o.nodeDefs.length : 0;
+}
+
+function refreshNodeButtons(){
+  const maxNodes = currentMainMode === 'single'
+    ? nodeCountFor(currentOrbitalId)
+    : Math.max(0, ...Array.from(selectedIds).map(nodeCountFor), 0);
+
+  const container = document.getElementById('node-buttons');
+  container.innerHTML = '';
+
+  const makeBtn = (label, value)=>{
+    const b = document.createElement('button');
+    b.className = 'node-btn' + (nodeMode===value ? ' active' : '');
+    b.textContent = label;
+    b.addEventListener('click', ()=> setNodeMode(value));
+    return b;
+  };
+
+  container.appendChild(makeBtn('None', 'none'));
+  if(maxNodes > 0){
+    container.appendChild(makeBtn('All', 'all'));
+    for(let i=1; i<=maxNodes; i++) container.appendChild(makeBtn('Node '+i, i));
+  }
+  document.getElementById('node-empty-msg').style.display = maxNodes===0 ? 'block' : 'none';
+}
+
+function setNodeMode(mode){
+  nodeMode = mode;
+  refreshNodeButtons();
+  if(renderMode === 'cross'){
+    if(currentMainMode === 'single') refreshSingleCrossSection();
+    else if(selectedIds.size>0) refreshGalleryCrossSection();
+  } else if(currentMainMode === 'single'){
+    applyNodesToGroup(singleGroup, singleNodeObjs, currentOrbitalId, singleExtent);
+  } else {
+    galleryCells.forEach(cell=> applyNodesToGroup(cell.group, cell.nodeObjs, cell.orbital.id, cell.extent));
+  }
+}
+
+/* ---------------------------------------------------------
+   9. RESIZE HANDLING
+--------------------------------------------------------- */
+const mainEl = document.querySelector('main');
+
+function onResize(){
+  // Use <main>'s size rather than the canvases' own clientWidth/clientHeight —
+  // a hidden canvas (display:none) reports 0x0, which would zero out the
+  // renderer and leave it blank when its view is shown again later.
+  const w = mainEl.clientWidth, h = mainEl.clientHeight;
+
+  singleRenderer.setSize(w, h, false);
+  singleCamera.aspect = w/h;
+  singleCamera.updateProjectionMatrix();
+
+  galleryRenderer.setSize(w, h, false);
+  computeGalleryLayout();
+
+  if(renderMode === 'cross'){
+    if(currentMainMode === 'single') refreshSingleCrossSection();
+    else if(selectedIds.size>0) refreshGalleryCrossSection();
+  }
+}
+window.addEventListener('resize', onResize);
+
+/* ---------------------------------------------------------
+   10. ANIMATION LOOP
+--------------------------------------------------------- */
+function animate(){
+  requestAnimationFrame(animate);
+
+  if(renderMode !== 'cross' && document.getElementById('single-wrap').style.display !== 'none'){
+    if(autoRotateSingle) singleGroup.rotation.y += 0.005 * rotateSpeedSingle;
+    singleControls.update();
+    updateIsoUniforms(singleVisualObj, singleCamera);
+    singleRenderer.render(singleScene, singleCamera);
+  }
+
+  if(renderMode !== 'cross' && document.getElementById('gallery-wrap').style.display !== 'none' && galleryCells.length>0){
+    galleryRenderer.setScissorTest(true);
+    galleryCells.forEach((cell, i)=>{
+      if(autoRotateGallery) cell.group.rotation.y += 0.006 * rotateSpeedGallery;
+      updateIsoUniforms(cell.visualObj, cell.camera);
+      const rect = galleryLayout[i];
+      if(!rect) return;
+      galleryRenderer.setViewport(rect.x, rect.yBottom, rect.w, rect.h);
+      galleryRenderer.setScissor(rect.x, rect.yBottom, rect.w, rect.h);
+      galleryRenderer.render(cell.scene, cell.camera);
+    });
+  }
+}
+
+/* ---------------------------------------------------------
+   11. INIT
+--------------------------------------------------------- */
+function init(){
+  buildSidebar();
+  setSingleOrbital('1s');
+  refreshNodeButtons();
+  onResize();
+  document.getElementById('loading').style.display = 'none';
+  animate();
+}
+
+requestAnimationFrame(()=> setTimeout(init, 30));
+</script>
+
+<button id="aboutInfoBtn" style="position:fixed;bottom:16px;left:16px;z-index:9999;width:38px;height:38px;border-radius:50%;background:#2d69ff;color:#fff;border:none;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.35);" title="About this tool">i</button>
+<div id="aboutOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:10000;align-items:center;justify-content:center;">
+  <div style="background:#141b25;color:#e9f3ff;max-width:560px;width:90%;max-height:80vh;overflow:auto;border-radius:12px;padding:22px 26px;box-shadow:0 20px 50px rgba(0,0,0,0.5);font-family:system-ui,sans-serif;border-left:5px solid #72a7ff;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 style="margin:0;color:#72a7ff;font-size:16px;">ℹ️ About This Tool</h3>
+      <button id="aboutCloseBtn" style="background:none;border:none;color:#aeb9c9;font-size:20px;cursor:pointer;">&times;</button>
+    </div>
+    <div style="font-size:13.5px;line-height:1.65;color:#dde6f2;">
+      <p><strong>What it does:</strong> Renders the true 3D shapes of hydrogenic (single-electron) atomic orbitals, calculated directly from quantum mechanical wavefunctions — not simplified textbook drawings. Choose quantum numbers (n, l, m) to view orbitals such as 1s, 2p, 3d, etc. as an electron cloud, a boundary surface, or a 2D cross-section, or compare several orbitals side-by-side in Gallery mode.</p>
+      <p><strong>How it works:</strong> Orbital shapes are computed mathematically from the hydrogen atom's wavefunction equations, then rendered in 3D using the <code>Three.js</code> graphics engine (loaded from an external CDN).</p>
+      <p><strong>Offline use:</strong> The interface and quantum-number controls work without internet, but 3D orbital rendering requires an internet connection to load Three.js. Fonts fall back to a default system font when offline.</p>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var btn=document.getElementById('aboutInfoBtn');
+  var ov=document.getElementById('aboutOverlay');
+  var close=document.getElementById('aboutCloseBtn');
+  if(btn){btn.addEventListener('click',function(){ov.style.display='flex';});}
+  if(close){close.addEventListener('click',function(){ov.style.display='none';});}
+  if(ov){ov.addEventListener('click',function(e){ if(e.target===ov) ov.style.display='none'; });}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Ultimate Interactive Organic Chemistry Explorer</title>
+    
+    <!-- 3Dmol for 3D rendering -->
+    <script src="https://3Dmol.csb.pitt.edu/build/3Dmol-min.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f4f8; margin: 0; padding: 20px; color: #333; }
+        
+        .header { text-align: center; margin-bottom: 30px; }
+        .header h2 { color: #2c3e50; margin-bottom: 5px; font-size: 28px; }
+        .header p { color: #6c757d; font-size: 16px; max-width: 800px; margin: 0 auto;}
+
+        /* Main Layout Grid */
+        .layout-container { display: flex; gap: 30px; max-width: 1400px; margin: 0 auto; flex-wrap: wrap; align-items: flex-start;}
+        
+        /* Left Column: Input Methods */
+        .input-column { flex: 1; min-width: 350px; display: flex; flex-direction: column; gap: 20px; }
+        
+        /* Right Column: Output & Viewer */
+        .output-column { flex: 2; min-width: 500px; display: flex; flex-direction: column; gap: 20px; }
+
+        /* Section Cards */
+        .section-card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); border-top: 4px solid #007bff; }
+        .section-card.library-card { border-top-color: #6f42c1; }
+        .section-card.search-card { border-top-color: #17a2b8; }
+        .section-card.viewer-card { border-top-color: #343a40; display: flex; flex-direction: column; height: 100%;}
+
+        h3 { margin-top: 0; font-size: 18px; color: #2c3e50; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 15px; }
+
+        /* Form Controls */
+        label { font-weight: bold; font-size: 13px; color: #555; display: block; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;}
+        select, input[type="text"] { width: 100%; padding: 10px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; margin-bottom: 15px; }
+        
+        button { padding: 10px 15px; font-size: 15px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; width: 100%; }
+        .btn-cyan { background-color: #17a2b8; color: white; }
+        .btn-cyan:hover { background-color: #117a8b; }
+        
+        .btn-secondary { background-color: #e2e6ea; color: #333; width: auto; flex: 1; }
+        .btn-secondary:hover { background-color: #dae0e5; }
+
+        /* Viewer Containers */
+        #viewer_container { width: 100%; flex-grow: 1; min-height: 500px; border: 1px solid #ddd; border-radius: 6px; background: #fff; position: relative; }
+        
+        /* Info Ribbon */
+        .info-ribbon { background: #f8f9fa; padding: 15px; border-radius: 8px; border-left: 5px solid #343a40; margin-top: 20px; }
+        .info-ribbon p { margin: 8px 0; font-size: 15px; color: #333;}
+        .info-label { font-weight: bold; color: #555; width: 130px; display: inline-block; }
+        
+        /* Status Messages */
+        .status-msg { font-weight: bold; padding: 10px; border-radius: 6px; display: none; margin-bottom: 15px; text-align: center; }
+        .status-error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .status-loading { background-color: #cce5ff; color: #004085; border: 1px solid #b8daff; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h2>Comprehensive Functional Group Explorer</h2>
+        <p>Explore over 200 essential organic compounds categorized by functional groups and their Aliphatic/Aromatic nature.</p>
+    </div>
+
+    <details style="background:#fff;border-radius:10px;box-shadow:0 4px 10px rgba(0,0,0,0.05);max-width:900px;margin:0 auto 20px auto;padding:15px 20px;text-align:left;border-left:5px solid #17a2b8;">
+        <summary style="font-weight:bold;font-size:16px;color:#007bff;cursor:pointer;list-style:none;outline:none;">ℹ️ About This Tool (Read Before Using) <span style="font-size:12px;color:#666;font-weight:normal;">[Click to Expand]</span></summary>
+        <div style="font-size:14px;color:#444;line-height:1.6;margin-top:10px;">
+            <p><strong>What it does:</strong> Lets you browse or search over 200 organic compounds, categorized by functional group and by aliphatic/aromatic nature, and view each one's live-fetched, mathematically optimized 3D structure.</p>
+            <p><strong>How it works &amp; Data Sources:</strong></p>
+            <ul style="padding-left:20px;margin-top:5px;margin-bottom:10px;">
+                <li><strong>Rendering:</strong> Uses the <code>3Dmol.js</code> scientific engine to draw molecules in 3D directly in the browser.</li>
+                <li><strong>Data Source:</strong> Every search sends a live request to the <strong>NIH PubChem Database</strong> to fetch the compound's SMILES string, IUPAC name, and 3D coordinates (SDF file).</li>
+            </ul>
+            <p><strong>Features &amp; Limitations:</strong></p>
+            <ul style="padding-left:20px;margin-top:5px;margin-bottom:10px;">
+                <li>🌐 <strong>Internet Required:</strong> Because it pulls live data from PubChem, this tool <em>will not work offline</em>.</li>
+                <li>⚠️ <strong>3D Availability:</strong> If PubChem hasn't pre-calculated a 3D model for a searched compound, the 3D view may fail to load.</li>
+            </ul>
+        </div>
+    </details>
+    
+    <div class="layout-container">
+        
+        <!-- LEFT COLUMN: THE INPUT SECTIONS -->
+        <div class="input-column">
+            
+            <!-- SECTION 1: LIBRARY -->
+            <div class="section-card library-card">
+                <h3>1. Curated Functional Groups</h3>
+                <label>Chemical Family</label>
+                <select id="familySelect"></select>
+                
+                <label>Specific Compound</label>
+                <select id="moleculeSelect" size="10" style="margin-bottom: 0; padding: 5px;"></select>
+            </div>
+
+            <!-- SECTION 2: SEARCH -->
+            <div class="section-card search-card">
+                <h3>2. Search Database</h3>
+                <label>Molecule Name</label>
+                <div style="display: flex; gap: 10px;">
+                    <input type="text" id="searchInput" placeholder="e.g., Caffeine, TNT" style="margin-bottom: 0;">
+                    <button class="btn-cyan" style="width: 100px;" onclick="searchMolecule()">Search</button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT COLUMN: OUTPUT & 3D VIEWER -->
+        <div class="output-column">
+            
+            <div class="section-card viewer-card">
+                <h3>3D Optimization Result</h3>
+                
+                <div id="statusText" class="status-msg status-error"></div>
+                <div id="loadingText" class="status-msg status-loading">Calculating geometry...</div>
+                
+                <div id="viewer_container"></div>
+                
+                <div style="display: flex; gap: 10px; margin-top: 15px;">
+                    <button class="btn-secondary" onclick="change3DStyle('stick')">Ball & Stick</button>
+                    <button class="btn-secondary" onclick="change3DStyle('sphere')">Space-Filling (van der Waals)</button>
+                </div>
+
+                <div class="info-ribbon" id="infoPanel">
+                    <p><span class="info-label">Compound Name:</span> <span id="commonNameDisp">-</span></p>
+                    <p><span class="info-label">IUPAC Name:</span> <span id="iupacNameDisp">-</span></p>
+                    <p><span class="info-label">SMILES Data:</span> <span id="smilesDisp" style="font-family: monospace; color: #d63384; word-break: break-all;">-</span></p>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <script>
+        // --- MASSIVE DATA LIBRARY ---
+        // Categorized exactly by functional groups and split into Aliphatic / Aromatic subcategories
+        
+        const moleculeLibrary = {
+            "Select from Library...": [],
+            
+            "Alkanes, Alkenes & Alkynes (Aliphatic)": [
+                { common: "Methane", query: "Methane" },
+                { common: "Ethane", query: "Ethane" },
+                { common: "Propane", query: "Propane" },
+                { common: "n-Butane", query: "Butane" },
+                { common: "Isobutane (2-Methylpropane)", query: "2-Methylpropane" },
+                { common: "Neopentane (2,2-Dimethylpropane)", query: "2,2-Dimethylpropane" },
+                { common: "Isooctane (2,2,4-Trimethylpentane)", query: "2,2,4-Trimethylpentane" },
+                { common: "Ethylene (Ethene)", query: "Ethene" },
+                { common: "Propylene (Propene)", query: "Propene" },
+                { common: "Isobutylene", query: "Isobutylene" },
+                { common: "1,3-Butadiene", query: "1,3-Butadiene" },
+                { common: "Isoprene", query: "Isoprene" },
+                { common: "Acetylene (Ethyne)", query: "Ethyne" },
+                { common: "Propyne", query: "Propyne" }
+            ],
+
+            "Arenes (Aromatic Hydrocarbons)": [
+                { common: "Benzene", query: "Benzene" },
+                { common: "Toluene", query: "Toluene" },
+                { common: "o-Xylene", query: "o-Xylene" },
+                { common: "m-Xylene", query: "m-Xylene" },
+                { common: "p-Xylene", query: "p-Xylene" },
+                { common: "Mesitylene", query: "Mesitylene" },
+                { common: "Cumene (Isopropylbenzene)", query: "Cumene" },
+                { common: "Styrene (Vinylbenzene)", query: "Styrene" },
+                { common: "Naphthalene", query: "Naphthalene" },
+                { common: "Anthracene", query: "Anthracene" },
+                { common: "Phenanthrene", query: "Phenanthrene" },
+                { common: "Biphenyl", query: "Biphenyl" }
+            ],
+
+            "Halides (Aliphatic)": [
+                { common: "Methyl chloride (Chloromethane)", query: "Chloromethane" },
+                { common: "Chloroform", query: "Chloroform" },
+                { common: "Carbon tetrachloride", query: "Carbon tetrachloride" },
+                { common: "Ethyl bromide", query: "Bromoethane" },
+                { common: "Iodoform", query: "Iodoform" },
+                { common: "Isopropyl chloride", query: "2-Chloropropane" },
+                { common: "tert-Butyl bromide", query: "2-Bromo-2-methylpropane" },
+                { common: "Vinyl chloride", query: "Vinyl chloride" },
+                { common: "Allyl chloride", query: "Allyl chloride" },
+                { common: "Freon-12 (CCl2F2)", query: "Dichlorodifluoromethane" }
+            ],
+
+            "Halides (Aromatic)": [
+                { common: "Chlorobenzene", query: "Chlorobenzene" },
+                { common: "Bromobenzene", query: "Bromobenzene" },
+                { common: "Iodobenzene", query: "Iodobenzene" },
+                { common: "Fluorobenzene", query: "Fluorobenzene" },
+                { common: "o-Dichlorobenzene", query: "1,2-Dichlorobenzene" },
+                { common: "m-Dichlorobenzene", query: "1,3-Dichlorobenzene" },
+                { common: "p-Dichlorobenzene", query: "1,4-Dichlorobenzene" },
+                { common: "Benzyl chloride", query: "Benzyl chloride" },
+                { common: "Benzal chloride", query: "Benzal chloride" },
+                { common: "Benzotrichloride", query: "Benzotrichloride" },
+                { common: "BHC / Lindane", query: "Lindane" }
+            ],
+
+            "Alcohols (Aliphatic)": [
+                { common: "Methanol (Wood Spirit)", query: "Methanol" },
+                { common: "Ethanol (Grain Alcohol)", query: "Ethanol" },
+                { common: "Propan-1-ol (n-Propyl alcohol)", query: "Propan-1-ol" },
+                { common: "Propan-2-ol (Rubbing alcohol)", query: "Isopropanol" },
+                { common: "Butan-1-ol", query: "Butan-1-ol" },
+                { common: "sec-Butyl alcohol", query: "sec-Butyl alcohol" },
+                { common: "Isobutyl alcohol", query: "Isobutyl alcohol" },
+                { common: "tert-Butyl alcohol", query: "tert-Butyl alcohol" },
+                { common: "Ethylene glycol", query: "Ethylene glycol" },
+                { common: "Glycerol (Glycerine)", query: "Glycerol" },
+                { common: "Allyl alcohol", query: "Allyl alcohol" },
+                { common: "Cyclohexanol", query: "Cyclohexanol" }
+            ],
+
+            "Phenols (Aromatic Alcohols)": [
+                { common: "Phenol (Carbolic Acid)", query: "Phenol" },
+                { common: "o-Cresol", query: "o-Cresol" },
+                { common: "m-Cresol", query: "m-Cresol" },
+                { common: "p-Cresol", query: "p-Cresol" },
+                { common: "Catechol", query: "Catechol" },
+                { common: "Resorcinol", query: "Resorcinol" },
+                { common: "Hydroquinone", query: "Hydroquinone" },
+                { common: "Picric acid (2,4,6-Trinitrophenol)", query: "Picric acid" },
+                { common: "1-Naphthol", query: "1-Naphthol" },
+                { common: "2-Naphthol", query: "2-Naphthol" },
+                { common: "Salicyl alcohol", query: "Salicyl alcohol" }
+            ],
+
+            "Aldehydes (Aliphatic)": [
+                { common: "Formaldehyde (Methanal)", query: "Formaldehyde" },
+                { common: "Acetaldehyde (Ethanal)", query: "Acetaldehyde" },
+                { common: "Propionaldehyde (Propanal)", query: "Propionaldehyde" },
+                { common: "Butyraldehyde (Butanal)", query: "Butyraldehyde" },
+                { common: "Isobutyraldehyde", query: "Isobutyraldehyde" },
+                { common: "Valeraldehyde (Pentanal)", query: "Valeraldehyde" },
+                { common: "Chloral (Trichloroacetaldehyde)", query: "Chloral" },
+                { common: "Acrolein", query: "Acrolein" },
+                { common: "Crotonaldehyde", query: "Crotonaldehyde" },
+                { common: "Glyceraldehyde", query: "Glyceraldehyde" }
+            ],
+
+            "Aldehydes (Aromatic)": [
+                { common: "Benzaldehyde (Oil of bitter almonds)", query: "Benzaldehyde" },
+                { common: "Salicylaldehyde", query: "Salicylaldehyde" },
+                { common: "Anisaldehyde", query: "Anisaldehyde" },
+                { common: "Vanillin", query: "Vanillin" },
+                { common: "Cinnamaldehyde", query: "Cinnamaldehyde" },
+                { common: "Tolualdehyde", query: "Tolualdehyde" },
+                { common: "Phthalaldehyde", query: "Phthalaldehyde" },
+                { common: "Piperonal", query: "Piperonal" }
+            ],
+
+            "Ketones (Aliphatic)": [
+                { common: "Acetone (Propanone)", query: "Acetone" },
+                { common: "Ethyl methyl ketone (Butanone)", query: "Butanone" },
+                { common: "Diethyl ketone (3-Pentanone)", query: "3-Pentanone" },
+                { common: "Methyl propyl ketone (2-Pentanone)", query: "2-Pentanone" },
+                { common: "Methyl isobutyl ketone (MIBK)", query: "Methyl isobutyl ketone" },
+                { common: "Diisopropyl ketone", query: "2,4-Dimethyl-3-pentanone" },
+                { common: "Cyclopentanone", query: "Cyclopentanone" },
+                { common: "Cyclohexanone", query: "Cyclohexanone" },
+                { common: "Acetylacetone", query: "Acetylacetone" },
+                { common: "Biacetyl", query: "Biacetyl" }
+            ],
+
+            "Ketones (Aromatic)": [
+                { common: "Acetophenone", query: "Acetophenone" },
+                { common: "Benzophenone", query: "Benzophenone" },
+                { common: "Propiophenone", query: "Propiophenone" },
+                { common: "Butyrophenone", query: "Butyrophenone" },
+                { common: "Valerophenone", query: "Valerophenone" },
+                { common: "Michler's ketone", query: "Michler's ketone" },
+                { common: "Benzoin", query: "Benzoin" },
+                { common: "Benzil", query: "Benzil" },
+                { common: "Anthraquinone", query: "Anthraquinone" },
+                { common: "p-Benzoquinone", query: "1,4-Benzoquinone" }
+            ],
+
+            "Carboxylic Acids (Aliphatic)": [
+                { common: "Formic acid (Methanoic acid)", query: "Formic acid" },
+                { common: "Acetic acid (Ethanoic acid)", query: "Acetic acid" },
+                { common: "Propionic acid", query: "Propionic acid" },
+                { common: "Butyric acid", query: "Butyric acid" },
+                { common: "Valeric acid", query: "Valeric acid" },
+                { common: "Acrylic acid", query: "Acrylic acid" },
+                { common: "Lactic acid", query: "Lactic acid" },
+                { common: "Oxalic acid", query: "Oxalic acid" },
+                { common: "Malonic acid", query: "Malonic acid" },
+                { common: "Succinic acid", query: "Succinic acid" },
+                { common: "Adipic acid", query: "Adipic acid" },
+                { common: "Pyruvic acid", query: "Pyruvic acid" }
+            ],
+
+            "Carboxylic Acids (Aromatic)": [
+                { common: "Benzoic acid", query: "Benzoic acid" },
+                { common: "Salicylic acid", query: "Salicylic acid" },
+                { common: "Aspirin (Acetylsalicylic acid)", query: "Aspirin" },
+                { common: "Phthalic acid", query: "Phthalic acid" },
+                { common: "Isophthalic acid", query: "Isophthalic acid" },
+                { common: "Terephthalic acid", query: "Terephthalic acid" },
+                { common: "Toluic acid (o,m,p)", query: "p-Toluic acid" },
+                { common: "Cinnamic acid", query: "Cinnamic acid" },
+                { common: "Gallic acid", query: "Gallic acid" },
+                { common: "Mandelic acid", query: "Mandelic acid" }
+            ],
+
+            "Ethers (Aliphatic & Aromatic)": [
+                { common: "Dimethyl ether", query: "Dimethyl ether" },
+                { common: "Diethyl ether", query: "Diethyl ether" },
+                { common: "Ethyl methyl ether", query: "Ethyl methyl ether" },
+                { common: "Diisopropyl ether", query: "Diisopropyl ether" },
+                { common: "THF (Tetrahydrofuran)", query: "Tetrahydrofuran" },
+                { common: "1,4-Dioxane", query: "1,4-Dioxane" },
+                { common: "Ethylene oxide", query: "Ethylene oxide" },
+                { common: "Anisole (Methoxybenzene) [Aromatic]", query: "Anisole" },
+                { common: "Phenetole (Ethoxybenzene) [Aromatic]", query: "Phenetole" },
+                { common: "Diphenyl ether [Aromatic]", query: "Diphenyl ether" },
+                { common: "Guaiacol [Aromatic]", query: "Guaiacol" }
+            ],
+
+            "Esters & Acyl Halides": [
+                { common: "Methyl formate", query: "Methyl formate" },
+                { common: "Ethyl acetate", query: "Ethyl acetate" },
+                { common: "Methyl propionate", query: "Methyl propionate" },
+                { common: "Isopropyl acetate", query: "Isopropyl acetate" },
+                { common: "Isoamyl acetate", query: "Isoamyl acetate" },
+                { common: "Methyl benzoate [Aromatic]", query: "Methyl benzoate" },
+                { common: "Ethyl benzoate [Aromatic]", query: "Ethyl benzoate" },
+                { common: "Methyl salicylate (Wintergreen) [Aromatic]", query: "Methyl salicylate" },
+                { common: "Acetyl chloride", query: "Acetyl chloride" },
+                { common: "Propionyl chloride", query: "Propionyl chloride" },
+                { common: "Benzoyl chloride [Aromatic]", query: "Benzoyl chloride" }
+            ],
+
+            "Amines (Aliphatic)": [
+                { common: "Methylamine", query: "Methylamine" },
+                { common: "Ethylamine", query: "Ethylamine" },
+                { common: "Dimethylamine", query: "Dimethylamine" },
+                { common: "Trimethylamine", query: "Trimethylamine" },
+                { common: "Diethylamine", query: "Diethylamine" },
+                { common: "Triethylamine", query: "Triethylamine" },
+                { common: "Isopropylamine", query: "Isopropylamine" },
+                { common: "Ethylenediamine", query: "Ethylenediamine" },
+                { common: "Putrescine (1,4-Diaminobutane)", query: "Putrescine" },
+                { common: "Cadaverine", query: "Cadaverine" },
+                { common: "Piperidine", query: "Piperidine" }
+            ],
+
+            "Amines (Aromatic)": [
+                { common: "Aniline (Aminobenzene)", query: "Aniline" },
+                { common: "N-Methylaniline", query: "N-Methylaniline" },
+                { common: "N,N-Dimethylaniline", query: "N,N-Dimethylaniline" },
+                { common: "o-Toluidine", query: "o-Toluidine" },
+                { common: "m-Toluidine", query: "m-Toluidine" },
+                { common: "p-Toluidine", query: "p-Toluidine" },
+                { common: "Diphenylamine", query: "Diphenylamine" },
+                { common: "1-Naphthylamine", query: "1-Naphthylamine" },
+                { common: "Pyridine", query: "Pyridine" },
+                { common: "Pyrrole", query: "Pyrrole" },
+                { common: "Quinoline", query: "Quinoline" }
+            ],
+
+            "Amides (Aliphatic & Aromatic)": [
+                { common: "Formamide", query: "Formamide" },
+                { common: "Acetamide", query: "Acetamide" },
+                { common: "Propanamide", query: "Propanamide" },
+                { common: "Butanamide", query: "Butanamide" },
+                { common: "N-Methylacetamide", query: "N-Methylacetamide" },
+                { common: "N,N-Dimethylformamide (DMF)", query: "Dimethylformamide" },
+                { common: "Urea (Carbamide)", query: "Urea" },
+                { common: "Acrylamide", query: "Acrylamide" },
+                { common: "Benzamide [Aromatic]", query: "Benzamide" },
+                { common: "Acetanilide [Aromatic]", query: "Acetanilide" },
+                { common: "Phthalamide [Aromatic]", query: "Phthalamide" }
+            ],
+
+            "Nitro Compounds (Aliphatic & Aromatic)": [
+                { common: "Nitromethane", query: "Nitromethane" },
+                { common: "Nitroethane", query: "Nitroethane" },
+                { common: "1-Nitropropane", query: "1-Nitropropane" },
+                { common: "2-Nitropropane", query: "2-Nitropropane" },
+                { common: "Nitrobenzene [Aromatic]", query: "Nitrobenzene" },
+                { common: "o-Nitrotoluene [Aromatic]", query: "o-Nitrotoluene" },
+                { common: "p-Nitrotoluene [Aromatic]", query: "p-Nitrotoluene" },
+                { common: "m-Dinitrobenzene [Aromatic]", query: "m-Dinitrobenzene" },
+                { common: "2,4-Dinitrotoluene [Aromatic]", query: "2,4-Dinitrotoluene" },
+                { common: "TNT (2,4,6-Trinitrotoluene) [Aromatic]", query: "TNT" },
+                { common: "Picric acid [Aromatic]", query: "Picric acid" }
+            ],
+
+            "Nitriles & Sulphonic Acids": [
+                { common: "Hydrogen cyanide", query: "Hydrogen cyanide" },
+                { common: "Acetonitrile (Methyl cyanide)", query: "Acetonitrile" },
+                { common: "Propionitrile", query: "Propionitrile" },
+                { common: "Butyronitrile", query: "Butyronitrile" },
+                { common: "Acrylonitrile", query: "Acrylonitrile" },
+                { common: "Benzonitrile [Aromatic]", query: "Benzonitrile" },
+                { common: "Methanesulphonic acid", query: "Methanesulfonic acid" },
+                { common: "Ethanesulphonic acid", query: "Ethanesulfonic acid" },
+                { common: "Benzenesulphonic acid [Aromatic]", query: "Benzenesulfonic acid" },
+                { common: "p-Toluenesulphonic acid (Tosic acid) [Aromatic]", query: "p-Toluenesulfonic acid" },
+                { common: "Sulphanilic acid [Aromatic]", query: "Sulfanilic acid" }
+            ]
+        };
+
+        // --- GLOBAL VARIABLES ---
+        let viewer = null;
+        let currentSdf = "";
+
+        // --- DOM INITIALIZATION ---
+        document.addEventListener("DOMContentLoaded", function() {
+            // Initialize 3D Viewer
+            viewer = $3Dmol.createViewer("viewer_container", {defaultcolors: $3Dmol.rasmolElementColors});
+            
+            // Setup Library Dropdowns
+            const familySelect = document.getElementById('familySelect');
+            const moleculeSelect = document.getElementById('moleculeSelect');
+            
+            for (let family in moleculeLibrary) {
+                let opt = document.createElement('option');
+                opt.value = family;
+                opt.innerHTML = family;
+                familySelect.appendChild(opt);
+            }
+
+            familySelect.addEventListener('change', function() {
+                moleculeSelect.innerHTML = '';
+                if (this.value === "Select from Library...") return;
+                
+                const molecules = moleculeLibrary[this.value];
+                molecules.forEach((mol, index) => {
+                    let opt = document.createElement('option');
+                    opt.value = index;
+                    opt.innerHTML = mol.common;
+                    moleculeSelect.appendChild(opt);
+                });
+                
+                // Process first molecule in list
+                if(molecules.length > 0) {
+                    // Set the listbox to highlight the first item
+                    moleculeSelect.selectedIndex = 0;
+                    processMoleculeData(molecules[0].query, "name", molecules[0].common);
+                }
+            });
+
+            moleculeSelect.addEventListener('change', function() {
+                const family = familySelect.value;
+                const molData = moleculeLibrary[family][this.value];
+                processMoleculeData(molData.query, "name", molData.common);
+            });
+
+            // Add enter key support for search
+            document.getElementById('searchInput').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') searchMolecule();
+            });
+        });
+
+        // --- SECTION 2: SEARCH LOGIC ---
+        function searchMolecule() {
+            const query = document.getElementById('searchInput').value.trim();
+            if (!query) return;
+            
+            // Clear library selection to avoid confusion
+            document.getElementById('familySelect').value = "Select from Library...";
+            document.getElementById('moleculeSelect').innerHTML = '';
+            
+            processMoleculeData(query, "name", `Search Result: ${query}`);
+        }
+
+        // --- CORE FETCH ENGINE ---
+        async function processMoleculeData(query, queryType, displayName) {
+            const errorText = document.getElementById('statusText');
+            const loadingText = document.getElementById('loadingText');
+            
+            errorText.style.display = 'none';
+            loadingText.style.display = 'block';
+            
+            document.getElementById("commonNameDisp").innerText = displayName;
+            document.getElementById("iupacNameDisp").innerText = "Loading...";
+            document.getElementById("smilesDisp").innerText = "Loading...";
+
+            try {
+                let smilesStr = query;
+                let sdfRes;
+
+                if (queryType === "name") {
+                    let encodedQuery = encodeURIComponent(query);
+                    
+                    // 1. Get SMILES
+                    let smilesRes = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodedQuery}/property/CanonicalSMILES/TXT`);
+                    if (!smilesRes.ok) throw new Error("Could not find this molecule in the database.");
+                    smilesStr = (await smilesRes.text()).trim();
+
+                    // 2. Get IUPAC (Optional, don't break if it fails)
+                    fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodedQuery}/property/IUPACName/TXT`)
+                        .then(res => res.ok ? res.text() : "Unknown")
+                        .then(text => document.getElementById("iupacNameDisp").innerText = text.trim())
+                        .catch(() => document.getElementById("iupacNameDisp").innerText = "Unknown");
+
+                    // 3. Get 3D SDF (GET request is fine for names)
+                    sdfRes = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodedQuery}/SDF?record_type=3d`);
+                    if (!sdfRes.ok) {
+                        // Fallback to 2D coordinates if 3D is missing
+                        sdfRes = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodedQuery}/SDF`);
+                    }
+                } 
+
+                if (!sdfRes.ok) throw new Error("Could not compute structure for this input.");
+
+                // Update UI Details
+                document.getElementById("smilesDisp").innerText = smilesStr;
+                
+                // Render 3D Model
+                currentSdf = await sdfRes.text();
+                change3DStyle('stick'); 
+                
+                loadingText.style.display = 'none';
+
+            } catch (error) {
+                console.error(error);
+                loadingText.style.display = 'none';
+                errorText.innerText = error.message;
+                errorText.style.display = 'block';
+                viewer.clear();
+                viewer.render();
+            }
+        }
+
+        // --- 3D RENDERING CONTROLS ---
+        function change3DStyle(styleType) {
+            if (!currentSdf || !viewer) return;
+            viewer.clear();
+            viewer.addModel(currentSdf, "sdf");
+            
+            if (styleType === 'stick') {
+                viewer.setStyle({}, {stick: {radius: 0.15}, sphere: {scale: 0.3}});
+            } else if (styleType === 'sphere') {
+                viewer.setStyle({}, {sphere: {}});
+            }
+            
+            viewer.zoomTo();
+            viewer.render();
+        }
+
+    </script>
+</body>
+</html>

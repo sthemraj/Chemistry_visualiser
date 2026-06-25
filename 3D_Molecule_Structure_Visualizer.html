@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Molecular Visualizer</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Segoe UI',system-ui,sans-serif; background:#0d1117; color:#e6edf3; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+
+header { display:flex; align-items:center; justify-content:space-between; padding:10px 20px; background:#161b22; border-bottom:1px solid #30363d; flex-shrink:0; z-index:10; }
+.logo { display:flex; align-items:center; gap:10px; }
+.logo svg { width:28px; height:28px; }
+.logo h1 { font-size:16px; font-weight:600; letter-spacing:0.3px; color:#58a6ff; }
+.header-right { font-size:11px; color:#8b949e; }
+.header-right span { color:#f0883e; font-weight:600; }
+
+.main { display:flex; flex:1; overflow:hidden; }
+
+/* SIDEBAR */
+.sidebar { width:280px; background:#161b22; border-right:1px solid #30363d; display:flex; flex-direction:column; overflow-y:auto; flex-shrink:0; }
+.sidebar-section { padding:14px 16px; border-bottom:1px solid #21262d; }
+.sidebar-section h3 { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:1px; color:#8b949e; margin-bottom:10px; }
+
+/* Molecule category tabs */
+.cat-tabs { display:flex; gap:4px; margin-bottom:10px; }
+.cat-tab { flex:1; padding:5px 4px; background:#21262d; border:1px solid #30363d; border-radius:5px; color:#8b949e; font-size:10px; cursor:pointer; text-align:center; transition:all 0.15s; }
+.cat-tab:hover { color:#c9d1d9; border-color:#58a6ff; }
+.cat-tab.active { background:#1f3a5f; border-color:#58a6ff; color:#58a6ff; }
+
+.mol-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.mol-btn { padding:8px 6px; background:#21262d; border:1px solid #30363d; border-radius:6px; color:#c9d1d9; font-size:12px; cursor:pointer; text-align:center; transition:all 0.15s; line-height:1.3; }
+.mol-btn:hover { background:#2d333b; border-color:#58a6ff; color:#58a6ff; }
+.mol-btn.active { background:#1f3a5f; border-color:#58a6ff; color:#58a6ff; }
+.mol-btn .formula { font-size:10px; color:#8b949e; margin-top:2px; }
+.mol-btn.active .formula { color:#79c0ff; }
+
+/* Controls */
+.control-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.control-row label { font-size:12px; color:#8b949e; flex:1; }
+.control-row input[type="range"] { width:110px; accent-color:#58a6ff; }
+.control-row span { font-size:12px; color:#c9d1d9; width:36px; text-align:right; }
+
+.toggle-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.toggle-row label { font-size:12px; color:#8b949e; }
+.toggle { width:36px; height:20px; background:#30363d; border-radius:10px; cursor:pointer; position:relative; transition:background 0.2s; border:none; outline:none; }
+.toggle.on { background:#238636; }
+.toggle::after { content:''; position:absolute; width:14px; height:14px; background:#fff; border-radius:50%; top:3px; left:3px; transition:left 0.2s; }
+.toggle.on::after { left:19px; }
+
+.action-btn { width:100%; padding:8px; background:#21262d; border:1px solid #30363d; border-radius:6px; color:#c9d1d9; font-size:12px; cursor:pointer; margin-bottom:6px; transition:all 0.15s; text-align:center; }
+.action-btn:hover { background:#2d333b; border-color:#8b949e; }
+.action-btn.danger { border-color:#f85149; color:#f85149; }
+.action-btn.danger:hover { background:#2a1f1f; }
+
+/* Geo card */
+.geo-card { background:#0d1117; border:1px solid #21262d; border-radius:8px; padding:12px; margin-bottom:8px; }
+.geo-card .mol-name { font-size:14px; font-weight:600; color:#58a6ff; margin-bottom:4px; }
+.geo-card .mol-formula { font-size:13px; color:#8b949e; margin-bottom:8px; font-style:italic; }
+.geo-prop { display:flex; justify-content:space-between; font-size:12px; padding:3px 0; border-bottom:1px solid #21262d; color:#c9d1d9; }
+.geo-prop:last-child { border-bottom:none; }
+.geo-prop .prop-label { color:#8b949e; }
+.geo-prop .prop-val { color:#3fb950; font-weight:500; }
+
+/* Angle panel */
+.angle-panel { background:#0d1117; border:1px solid #3d2200; border-radius:8px; padding:12px; margin-bottom:8px; }
+.angle-panel h4 { font-size:11px; color:#f0883e; margin-bottom:8px; display:flex; align-items:center; gap:6px; }
+.angle-step { font-size:11px; color:#8b949e; padding:4px 0; border-bottom:1px solid #21262d; display:flex; align-items:center; gap:6px; }
+.angle-step:last-child { border-bottom:none; }
+.angle-step .step-num { width:18px; height:18px; background:#21262d; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; color:#8b949e; flex-shrink:0; }
+.angle-step .step-num.done { background:#3d2200; color:#f0883e; }
+.angle-step .step-num.active { background:#1f3a5f; color:#58a6ff; animation:pulse 1s infinite; }
+.angle-result { margin-top:8px; text-align:center; }
+.angle-result .angle-val { font-size:28px; font-weight:700; color:#f0883e; }
+.angle-result .angle-atoms { font-size:11px; color:#8b949e; margin-top:2px; }
+
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+/* Canvas */
+#canvas-container { flex:1; position:relative; overflow:hidden; cursor:grab; }
+#canvas-container:active { cursor:grabbing; }
+#canvas-container canvas { display:block; width:100%!important; height:100%!important; }
+
+/* Overlays */
+.overlay-hint { position:absolute; bottom:16px; left:50%; transform:translateX(-50%); background:rgba(22,27,34,0.85); border:1px solid #30363d; border-radius:8px; padding:8px 16px; font-size:12px; color:#8b949e; pointer-events:none; white-space:nowrap; transition:opacity 0.3s; }
+.mol-title-overlay { position:absolute; top:16px; left:16px; pointer-events:none; }
+.mol-title-overlay .mol-ov-name { font-size:22px; font-weight:700; color:#e6edf3; text-shadow:0 2px 8px rgba(0,0,0,0.8); }
+.mol-title-overlay .mol-ov-formula { font-size:14px; color:#58a6ff; text-shadow:0 1px 4px rgba(0,0,0,0.8); }
+
+/* angle mode banner */
+.angle-mode-banner { position:absolute; top:16px; right:16px; background:rgba(61,34,0,0.95); border:1px solid #f0883e; border-radius:8px; padding:10px 14px; pointer-events:none; }
+.angle-mode-banner h4 { font-size:11px; color:#f0883e; margin-bottom:6px; }
+.angle-mode-banner p { font-size:11px; color:#8b949e; }
+.angle-mode-banner .angle-big { font-size:26px; font-weight:700; color:#f0883e; margin-top:4px; }
+
+/* Legend */
+.legend { position:absolute; bottom:56px; right:16px; background:rgba(22,27,34,0.9); border:1px solid #30363d; border-radius:8px; padding:10px 14px; pointer-events:none; }
+.legend h4 { font-size:10px; text-transform:uppercase; letter-spacing:1px; color:#8b949e; margin-bottom:8px; }
+.legend-item { display:flex; align-items:center; gap:8px; margin-bottom:5px; font-size:12px; color:#c9d1d9; }
+.legend-dot { width:12px; height:12px; border-radius:50%; flex-shrink:0; }
+
+::-webkit-scrollbar { width:6px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:#30363d; border-radius:3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 28 28" fill="none">
+      <circle cx="14" cy="14" r="4" fill="#58a6ff"/>
+      <circle cx="4" cy="8" r="3" fill="#3fb950"/>
+      <circle cx="24" cy="8" r="3" fill="#ff7b72"/>
+      <circle cx="4" cy="20" r="3" fill="#ff7b72"/>
+      <circle cx="24" cy="20" r="3" fill="#3fb950"/>
+      <line x1="14" y1="14" x2="4" y2="8" stroke="#58a6ff" stroke-width="1.5"/>
+      <line x1="14" y1="14" x2="24" y2="8" stroke="#58a6ff" stroke-width="1.5"/>
+      <line x1="14" y1="14" x2="4" y2="20" stroke="#58a6ff" stroke-width="1.5"/>
+      <line x1="14" y1="14" x2="24" y2="20" stroke="#58a6ff" stroke-width="1.5"/>
+    </svg>
+    <h1>Molecular Visualizer 3D</h1>
+  </div>
+  <div class="header-right">Click atoms to <span>measure bond angles</span></div>
+</header>
+
+<div class="main">
+  <div class="sidebar">
+
+    <div class="sidebar-section">
+      <h3>Molecules</h3>
+      <div class="cat-tabs">
+        <button class="cat-tab active" onclick="setCategory('all',this)">All</button>
+        <button class="cat-tab" onclick="setCategory('aliphatic',this)">Aliphatic</button>
+        <button class="cat-tab" onclick="setCategory('aromatic',this)">Aromatic</button>
+      </div>
+      <div class="mol-grid" id="mol-grid"></div>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>Bond Angle Tool</h3>
+      <div class="angle-panel">
+        <h4>⟁ Angle Measurement</h4>
+        <div class="angle-step" id="step1">
+          <div class="step-num active" id="step1-num">1</div>
+          <span id="step1-text">Click atom A (first arm)</span>
+        </div>
+        <div class="angle-step" id="step2">
+          <div class="step-num" id="step2-num">2</div>
+          <span id="step2-text">Click atom B (vertex)</span>
+        </div>
+        <div class="angle-step" id="step3">
+          <div class="step-num" id="step3-num">3</div>
+          <span id="step3-text">Click atom C (second arm)</span>
+        </div>
+        <div class="angle-result" id="angle-result" style="display:none;">
+          <div class="angle-val" id="angle-val">—</div>
+          <div class="angle-atoms" id="angle-atoms"></div>
+        </div>
+      </div>
+      <button class="action-btn danger" onclick="clearAngle()">✕ Clear angle</button>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>Display</h3>
+      <div class="toggle-row">
+        <label>Atom labels</label>
+        <button class="toggle on" id="toggle-labels" onclick="toggleFeature('labels',this)"></button>
+      </div>
+      <div class="toggle-row">
+        <label>Bonds</label>
+        <button class="toggle on" id="toggle-bonds" onclick="toggleFeature('bonds',this)"></button>
+      </div>
+      <div class="toggle-row">
+        <label>Auto-rotate</label>
+        <button class="toggle" id="toggle-rotate" onclick="toggleFeature('rotate',this)"></button>
+      </div>
+      <div class="toggle-row">
+        <label>Show axes</label>
+        <button class="toggle" id="toggle-axes" onclick="toggleFeature('axes',this)"></button>
+      </div>
+      <div class="toggle-row">
+        <label>Ring highlights</label>
+        <button class="toggle on" id="toggle-rings" onclick="toggleFeature('rings',this)"></button>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>Atom Size</h3>
+      <div class="control-row">
+        <label>Scale</label>
+        <input type="range" id="atom-scale" min="30" max="150" value="70" oninput="updateAtomScale(this.value)">
+        <span id="atom-scale-val">70%</span>
+      </div>
+      <div class="control-row">
+        <label>Bond radius</label>
+        <input type="range" id="bond-r" min="2" max="20" value="8" oninput="updateBondRadius(this.value)">
+        <span id="bond-r-val">8</span>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>View</h3>
+      <button class="action-btn" onclick="resetView()">↺ Reset view</button>
+      <button class="action-btn" onclick="setView('top')">⬆ Top view</button>
+      <button class="action-btn" onclick="setView('front')">◉ Front view</button>
+      <button class="action-btn" onclick="setView('side')">➡ Side view</button>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>Molecule Info</h3>
+      <div id="mol-info"></div>
+    </div>
+
+  </div>
+
+  <div id="canvas-container">
+    <div class="mol-title-overlay">
+      <div class="mol-ov-name" id="overlay-name">Methane</div>
+      <div class="mol-ov-formula" id="overlay-formula">CH₄</div>
+    </div>
+    <div id="atom-legend" class="legend"></div>
+    <div class="overlay-hint" id="overlay-hint">Drag to rotate · Scroll to zoom · Right-drag to pan · Click atoms to measure angles</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  MOLECULE DATABASE
+// ═══════════════════════════════════════════════════════════════════════════════
+const MOLECULES = {
+  // ── ALIPHATIC ──
+  methane: {
+    name:"Methane", formula:"CH₄", category:"aliphatic",
+    geometry:"Tetrahedral", bondAngle:"109.5°", hybridization:"sp³", polarity:"Nonpolar",
+    atoms:[{el:"C",pos:[0,0,0]},{el:"H",pos:[1.09,1.09,1.09]},{el:"H",pos:[-1.09,-1.09,1.09]},{el:"H",pos:[-1.09,1.09,-1.09]},{el:"H",pos:[1.09,-1.09,-1.09]}],
+    bonds:[[0,1],[0,2],[0,3],[0,4]], bondOrders:[1,1,1,1]
+  },
+  water: {
+    name:"Water", formula:"H₂O", category:"aliphatic",
+    geometry:"Bent (V-shaped)", bondAngle:"104.5°", hybridization:"sp³", polarity:"Polar",
+    atoms:[{el:"O",pos:[0,0,0]},{el:"H",pos:[1.2,0.95,0]},{el:"H",pos:[-1.2,0.95,0]}],
+    bonds:[[0,1],[0,2]], bondOrders:[1,1]
+  },
+  ammonia: {
+    name:"Ammonia", formula:"NH₃", category:"aliphatic",
+    geometry:"Trigonal Pyramidal", bondAngle:"107°", hybridization:"sp³", polarity:"Polar",
+    atoms:[{el:"N",pos:[0,0,0]},{el:"H",pos:[1.0,-0.6,0.9]},{el:"H",pos:[-1.0,-0.6,0.9]},{el:"H",pos:[0,-0.6,-1.2]}],
+    bonds:[[0,1],[0,2],[0,3]], bondOrders:[1,1,1]
+  },
+  co2: {
+    name:"Carbon Dioxide", formula:"CO₂", category:"aliphatic",
+    geometry:"Linear", bondAngle:"180°", hybridization:"sp", polarity:"Nonpolar",
+    atoms:[{el:"C",pos:[0,0,0]},{el:"O",pos:[2.2,0,0]},{el:"O",pos:[-2.2,0,0]}],
+    bonds:[[0,1],[0,2]], bondOrders:[2,2]
+  },
+  ethylene: {
+    name:"Ethylene", formula:"C₂H₄", category:"aliphatic",
+    geometry:"Trigonal Planar", bondAngle:"120°", hybridization:"sp²", polarity:"Nonpolar",
+    atoms:[{el:"C",pos:[-0.67,0,0]},{el:"C",pos:[0.67,0,0]},{el:"H",pos:[-1.25,1.04,0]},{el:"H",pos:[-1.25,-1.04,0]},{el:"H",pos:[1.25,1.04,0]},{el:"H",pos:[1.25,-1.04,0]}],
+    bonds:[[0,1],[0,2],[0,3],[1,4],[1,5]], bondOrders:[2,1,1,1,1]
+  },
+  ethane: {
+    name:"Ethane", formula:"C₂H₆", category:"aliphatic",
+    geometry:"Staggered", bondAngle:"109.5°", hybridization:"sp³", polarity:"Nonpolar",
+    atoms:[{el:"C",pos:[-0.77,0,0]},{el:"C",pos:[0.77,0,0]},{el:"H",pos:[-1.16,1.03,-0.04]},{el:"H",pos:[-1.16,-0.52,0.9]},{el:"H",pos:[-1.16,-0.51,-0.86]},{el:"H",pos:[1.16,0.51,0.86]},{el:"H",pos:[1.16,0.52,-0.9]},{el:"H",pos:[1.16,-1.03,0.04]}],
+    bonds:[[0,1],[0,2],[0,3],[0,4],[1,5],[1,6],[1,7]], bondOrders:[1,1,1,1,1,1,1]
+  },
+  acetylene: {
+    name:"Acetylene", formula:"C₂H₂", category:"aliphatic",
+    geometry:"Linear", bondAngle:"180°", hybridization:"sp", polarity:"Nonpolar",
+    atoms:[{el:"C",pos:[-0.6,0,0]},{el:"C",pos:[0.6,0,0]},{el:"H",pos:[-1.66,0,0]},{el:"H",pos:[1.66,0,0]}],
+    bonds:[[0,1],[0,2],[1,3]], bondOrders:[3,1,1]
+  },
+  formaldehyde: {
+    name:"Formaldehyde", formula:"CH₂O", category:"aliphatic",
+    geometry:"Trigonal Planar", bondAngle:"~120°", hybridization:"sp²", polarity:"Polar",
+    atoms:[{el:"C",pos:[0,0,0]},{el:"O",pos:[0,1.2,0]},{el:"H",pos:[1.0,-0.55,0]},{el:"H",pos:[-1.0,-0.55,0]}],
+    bonds:[[0,1],[0,2],[0,3]], bondOrders:[2,1,1]
+  },
+  methanol: {
+    name:"Methanol", formula:"CH₃OH", category:"aliphatic",
+    geometry:"Tetrahedral (C)", bondAngle:"109.5°", hybridization:"sp³", polarity:"Polar",
+    atoms:[{el:"C",pos:[0,0,0]},{el:"O",pos:[1.43,0,0]},{el:"H",pos:[1.8,0.9,0]},{el:"H",pos:[-0.4,1.03,0]},{el:"H",pos:[-0.4,-0.51,0.9]},{el:"H",pos:[-0.4,-0.51,-0.9]}],
+    bonds:[[0,1],[1,2],[0,3],[0,4],[0,5]], bondOrders:[1,1,1,1,1]
+  },
+  ethanol: {
+    name:"Ethanol", formula:"C₂H₅OH", category:"aliphatic",
+    geometry:"Tetrahedral (C)", bondAngle:"109.5°", hybridization:"sp³", polarity:"Polar",
+    atoms:[{el:"C",pos:[0,0,0]},{el:"C",pos:[1.52,0,0]},{el:"O",pos:[2.0,1.3,0]},{el:"H",pos:[2.97,1.2,0]},{el:"H",pos:[-0.4,1.03,0]},{el:"H",pos:[-0.4,-0.51,0.9]},{el:"H",pos:[-0.4,-0.51,-0.9]},{el:"H",pos:[1.92,-0.51,0.9]},{el:"H",pos:[1.92,-0.51,-0.9]}],
+    bonds:[[0,1],[1,2],[2,3],[0,4],[0,5],[0,6],[1,7],[1,8]], bondOrders:[1,1,1,1,1,1,1,1]
+  },
+  hcl: {
+    name:"Hydrogen Chloride", formula:"HCl", category:"aliphatic",
+    geometry:"Linear (diatomic)", bondAngle:"N/A", hybridization:"sp³", polarity:"Polar",
+    atoms:[{el:"Cl",pos:[0,0,0]},{el:"H",pos:[1.27,0,0]}],
+    bonds:[[0,1]], bondOrders:[1]
+  },
+
+  // ── AROMATIC ──
+  benzene: {
+    name:"Benzene", formula:"C₆H₆", category:"aromatic",
+    geometry:"Hexagonal Planar", bondAngle:"120°", hybridization:"sp²", polarity:"Nonpolar",
+    aromaticRings:[[0,1,2,3,4,5]],
+    atoms:[
+      {el:"C",pos:[1.4,0,0]},{el:"C",pos:[0.7,1.21,0]},{el:"C",pos:[-0.7,1.21,0]},
+      {el:"C",pos:[-1.4,0,0]},{el:"C",pos:[-0.7,-1.21,0]},{el:"C",pos:[0.7,-1.21,0]},
+      {el:"H",pos:[2.48,0,0]},{el:"H",pos:[1.24,2.15,0]},{el:"H",pos:[-1.24,2.15,0]},
+      {el:"H",pos:[-2.48,0,0]},{el:"H",pos:[-1.24,-2.15,0]},{el:"H",pos:[1.24,-2.15,0]}
+    ],
+    bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[0,6],[1,7],[2,8],[3,9],[4,10],[5,11]],
+    bondOrders:[1.5,1.5,1.5,1.5,1.5,1.5,1,1,1,1,1,1]
+  },
+  toluene: {
+    name:"Toluene", formula:"C₇H₈", category:"aromatic",
+    geometry:"Hexagonal Planar + sp³", bondAngle:"120°/109.5°", hybridization:"sp²/sp³", polarity:"Nonpolar",
+    aromaticRings:[[0,1,2,3,4,5]],
+    atoms:[
+      {el:"C",pos:[1.4,0,0]},{el:"C",pos:[0.7,1.21,0]},{el:"C",pos:[-0.7,1.21,0]},
+      {el:"C",pos:[-1.4,0,0]},{el:"C",pos:[-0.7,-1.21,0]},{el:"C",pos:[0.7,-1.21,0]},
+      {el:"H",pos:[2.48,0,0]},{el:"H",pos:[1.24,2.15,0]},{el:"H",pos:[-1.24,2.15,0]},
+      {el:"H",pos:[-2.48,0,0]},{el:"H",pos:[-1.24,-2.15,0]},
+      {el:"C",pos:[1.0,-2.4,0]},
+      {el:"H",pos:[0.4,-3.1,0.9]},{el:"H",pos:[0.4,-3.1,-0.9]},{el:"H",pos:[2.09,-2.5,0]}
+    ],
+    bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[0,6],[1,7],[2,8],[3,9],[4,10],[5,11],[11,12],[11,13],[11,14]],
+    bondOrders:[1.5,1.5,1.5,1.5,1.5,1.5,1,1,1,1,1,1,1,1,1]
+  },
+  phenol: {
+    name:"Phenol", formula:"C₆H₅OH", category:"aromatic",
+    geometry:"Hexagonal Planar", bondAngle:"120°", hybridization:"sp²", polarity:"Polar",
+    aromaticRings:[[0,1,2,3,4,5]],
+    atoms:[
+      {el:"C",pos:[1.4,0,0]},{el:"C",pos:[0.7,1.21,0]},{el:"C",pos:[-0.7,1.21,0]},
+      {el:"C",pos:[-1.4,0,0]},{el:"C",pos:[-0.7,-1.21,0]},{el:"C",pos:[0.7,-1.21,0]},
+      {el:"H",pos:[2.48,0,0]},{el:"H",pos:[1.24,2.15,0]},{el:"H",pos:[-1.24,2.15,0]},
+      {el:"H",pos:[-2.48,0,0]},{el:"H",pos:[-1.24,-2.15,0]},
+      {el:"O",pos:[1.32,-2.36,0]},{el:"H",pos:[2.28,-2.55,0]}
+    ],
+    bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[0,6],[1,7],[2,8],[3,9],[4,10],[5,11],[11,12]],
+    bondOrders:[1.5,1.5,1.5,1.5,1.5,1.5,1,1,1,1,1,1,1]
+  },
+  aniline: {
+    name:"Aniline", formula:"C₆H₅NH₂", category:"aromatic",
+    geometry:"Hexagonal Planar", bondAngle:"120°", hybridization:"sp²", polarity:"Polar",
+    aromaticRings:[[0,1,2,3,4,5]],
+    atoms:[
+      {el:"C",pos:[1.4,0,0]},{el:"C",pos:[0.7,1.21,0]},{el:"C",pos:[-0.7,1.21,0]},
+      {el:"C",pos:[-1.4,0,0]},{el:"C",pos:[-0.7,-1.21,0]},{el:"C",pos:[0.7,-1.21,0]},
+      {el:"H",pos:[2.48,0,0]},{el:"H",pos:[1.24,2.15,0]},{el:"H",pos:[-1.24,2.15,0]},
+      {el:"H",pos:[-2.48,0,0]},{el:"H",pos:[-1.24,-2.15,0]},
+      {el:"N",pos:[1.32,-2.36,0]},{el:"H",pos:[0.82,-3.24,0.6]},{el:"H",pos:[0.82,-3.24,-0.6]}
+    ],
+    bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[0,6],[1,7],[2,8],[3,9],[4,10],[5,11],[11,12],[11,13]],
+    bondOrders:[1.5,1.5,1.5,1.5,1.5,1.5,1,1,1,1,1,1,1,1]
+  },
+  pyridine: {
+    name:"Pyridine", formula:"C₅H₅N", category:"aromatic",
+    geometry:"Hexagonal Planar", bondAngle:"~120°", hybridization:"sp²", polarity:"Polar",
+    aromaticRings:[[0,1,2,3,4,5]],
+    atoms:[
+      {el:"N",pos:[0,1.4,0]},
+      {el:"C",pos:[1.21,0.7,0]},{el:"C",pos:[1.21,-0.7,0]},
+      {el:"C",pos:[0,-1.4,0]},
+      {el:"C",pos:[-1.21,-0.7,0]},{el:"C",pos:[-1.21,0.7,0]},
+      {el:"H",pos:[2.15,1.24,0]},{el:"H",pos:[2.15,-1.24,0]},
+      {el:"H",pos:[0,-2.48,0]},
+      {el:"H",pos:[-2.15,-1.24,0]},{el:"H",pos:[-2.15,1.24,0]}
+    ],
+    bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[1,6],[2,7],[3,8],[4,9],[5,10]],
+    bondOrders:[1.5,1.5,1.5,1.5,1.5,1.5,1,1,1,1,1]
+  },
+  naphthalene: {
+    name:"Naphthalene", formula:"C₁₀H₈", category:"aromatic",
+    geometry:"Bicyclic Planar", bondAngle:"120°", hybridization:"sp²", polarity:"Nonpolar",
+    aromaticRings:[[0,1,2,3,4,5],[4,5,6,7,8,9]],
+    atoms:[
+      {el:"C",pos:[0,1.4,0]},{el:"C",pos:[1.21,0.7,0]},{el:"C",pos:[1.21,-0.7,0]},
+      {el:"C",pos:[0,-1.4,0]},{el:"C",pos:[-1.21,-0.7,0]},{el:"C",pos:[-1.21,0.7,0]},
+      {el:"C",pos:[-2.42,-0.7,0]},{el:"C",pos:[-2.42,0.7,0]},
+      {el:"C",pos:[-3.63,0,0]},
+      {el:"C",pos:[-3.63,-1.4,0]},
+      {el:"H",pos:[0,2.48,0]},{el:"H",pos:[2.15,1.24,0]},{el:"H",pos:[2.15,-1.24,0]},{el:"H",pos:[0,-2.48,0]},
+      {el:"H",pos:[-4.57,0.7,0]},{el:"H",pos:[-4.57,-0.7,0]},
+      {el:"H",pos:[-2.42,-1.78,0]},{el:"H",pos:[-2.42,1.78,0]}
+    ],
+    bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[4,6],[5,7],[6,7],[6,9],[7,8],[8,9],
+           [0,10],[1,11],[2,12],[3,13],[8,14],[9,15],[9,16],[7,17]],
+    bondOrders:[1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1,1,1,1,1,1,1,1]
+  },
+  indole: {
+    name:"Indole", formula:"C₈H₇N", category:"aromatic",
+    geometry:"Bicyclic Planar", bondAngle:"~120°", hybridization:"sp²", polarity:"Polar",
+    aromaticRings:[[0,1,2,3,4,5],[0,5,6,7,8]],
+    atoms:[
+      {el:"C",pos:[0,0,0]},
+      {el:"C",pos:[1.39,0,0]},{el:"C",pos:[2.09,1.21,0]},{el:"C",pos:[1.39,2.42,0]},
+      {el:"C",pos:[0,2.42,0]},{el:"C",pos:[-0.7,1.21,0]},
+      {el:"C",pos:[-2.1,1.21,0]},{el:"C",pos:[-2.5,2.5,0]},
+      {el:"N",pos:[-1.4,3.3,0]},
+      {el:"H",pos:[1.93,-0.93,0]},{el:"H",pos:[3.18,1.21,0]},{el:"H",pos:[1.93,3.35,0]},
+      {el:"H",pos:[-0.54,3.35,0]},{el:"H",pos:[-3.1,2.8,0]},{el:"H",pos:[-1.6,4.28,0]}
+    ],
+    bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[5,6],[6,7],[7,8],[8,4],
+           [1,9],[2,10],[3,11],[4,12],[7,13],[8,14]],
+    bondOrders:[1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1,1,1,1,1,1]
+  },
+  styrene: {
+    name:"Styrene", formula:"C₈H₈", category:"aromatic",
+    geometry:"Planar", bondAngle:"120°", hybridization:"sp²", polarity:"Nonpolar",
+    aromaticRings:[[0,1,2,3,4,5]],
+    atoms:[
+      {el:"C",pos:[1.4,0,0]},{el:"C",pos:[0.7,1.21,0]},{el:"C",pos:[-0.7,1.21,0]},
+      {el:"C",pos:[-1.4,0,0]},{el:"C",pos:[-0.7,-1.21,0]},{el:"C",pos:[0.7,-1.21,0]},
+      {el:"H",pos:[2.48,0,0]},{el:"H",pos:[1.24,2.15,0]},{el:"H",pos:[-1.24,2.15,0]},
+      {el:"H",pos:[-2.48,0,0]},{el:"H",pos:[-1.24,-2.15,0]},
+      {el:"C",pos:[1.34,-2.45,0]},{el:"C",pos:[2.68,-2.8,0]},
+      {el:"H",pos:[0.55,-3.2,0]},{el:"H",pos:[3.2,-1.9,0]},{el:"H",pos:[3.22,-3.72,0]}
+    ],
+    bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[0,6],[1,7],[2,8],[3,9],[4,10],[5,11],[11,12],[11,13],[12,14],[12,15]],
+    bondOrders:[1.5,1.5,1.5,1.5,1.5,1.5,1,1,1,1,1,1,2,1,1,1]
+  },
+  benzoicacid: {
+    name:"Benzoic Acid", formula:"C₇H₆O₂", category:"aromatic",
+    geometry:"Planar", bondAngle:"120°", hybridization:"sp²", polarity:"Polar",
+    aromaticRings:[[0,1,2,3,4,5]],
+    atoms:[
+      {el:"C",pos:[1.4,0,0]},{el:"C",pos:[0.7,1.21,0]},{el:"C",pos:[-0.7,1.21,0]},
+      {el:"C",pos:[-1.4,0,0]},{el:"C",pos:[-0.7,-1.21,0]},{el:"C",pos:[0.7,-1.21,0]},
+      {el:"H",pos:[2.48,0,0]},{el:"H",pos:[1.24,2.15,0]},{el:"H",pos:[-1.24,2.15,0]},
+      {el:"H",pos:[-2.48,0,0]},{el:"H",pos:[-1.24,-2.15,0]},
+      {el:"C",pos:[1.2,-2.4,0]},
+      {el:"O",pos:[0.4,-3.4,0]},{el:"O",pos:[2.45,-2.6,0]},{el:"H",pos:[2.6,-3.55,0]}
+    ],
+    bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[0,6],[1,7],[2,8],[3,9],[4,10],[5,11],[11,12],[11,13],[13,14]],
+    bondOrders:[1.5,1.5,1.5,1.5,1.5,1.5,1,1,1,1,1,1,2,1,1]
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  ELEMENT DATA (CPK colors)
+// ═══════════════════════════════════════════════════════════════════════════════
+const ELEMENT_DATA = {
+  H:  {color:0xEEEEEE, radius:0.31, name:"Hydrogen"},
+  C:  {color:0x505050, radius:0.77, name:"Carbon"},
+  N:  {color:0x3050F8, radius:0.75, name:"Nitrogen"},
+  O:  {color:0xFF2010, radius:0.73, name:"Oxygen"},
+  Cl: {color:0x1FF01F, radius:0.99, name:"Chlorine"},
+  S:  {color:0xFFFF30, radius:1.02, name:"Sulfur"},
+  P:  {color:0xFF8000, radius:1.06, name:"Phosphorus"}
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  THREE.JS SETUP
+// ═══════════════════════════════════════════════════════════════════════════════
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1117);
+
+const camera = new THREE.PerspectiveCamera(45, container.clientWidth/container.clientHeight, 0.1, 1000);
+camera.position.set(0, 0, 12);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(container.clientWidth, container.clientHeight);
+container.appendChild(renderer.domElement);
+
+// Lighting
+scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+dirLight.position.set(5,10,7); scene.add(dirLight);
+const fillLight = new THREE.DirectionalLight(0x8899ff, 0.3);
+fillLight.position.set(-5,-5,-5); scene.add(fillLight);
+
+const axesHelper = new THREE.AxesHelper(4);
+axesHelper.visible = false;
+scene.add(axesHelper);
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════════════════════════
+let currentMolKey = 'methane';
+let currentMol = null;
+let moleculeGroup = new THREE.Group();
+scene.add(moleculeGroup);
+let labelSprites = [];
+let atomMeshes = [];    // {mesh, atomIndex}
+let ringObjects = [];
+let angleObjects = [];  // arc + label for angle viz
+
+let settings = {labels:true, bonds:true, rotate:false, axes:false, rings:true};
+let atomScaleFactor = 0.70;
+let bondRadius = 0.08;
+let currentCategory = 'all';
+
+// Angle measurement state
+let angleSel = [];   // up to 3 atom indices: [arm1, vertex, arm2]
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  MOUSE / ORBIT
+// ═══════════════════════════════════════════════════════════════════════════════
+let isDragging = false, isRightDrag = false, didDrag = false;
+let mouseX = 0, mouseY = 0;
+let rotX = 0, rotY = 0, panX = 0, panY = 0, zoom = 12;
+
+renderer.domElement.addEventListener('mousedown', e => {
+  isDragging = true; didDrag = false;
+  isRightDrag = e.button === 2;
+  mouseX = e.clientX; mouseY = e.clientY;
+  e.preventDefault();
+});
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - mouseX, dy = e.clientY - mouseY;
+  if (Math.abs(dx) > 2 || Math.abs(dy) > 2) didDrag = true;
+  mouseX = e.clientX; mouseY = e.clientY;
+  if (isRightDrag) {
+    panX += dx*0.02; panY -= dy*0.02;
+    moleculeGroup.position.set(panX, panY, 0);
+  } else {
+    rotY += dx*0.008; rotX += dy*0.008;
+    moleculeGroup.rotation.y = rotY;
+    moleculeGroup.rotation.x = rotX;
+  }
+});
+
+window.addEventListener('mouseup', e => {
+  if (!didDrag && !isRightDrag) handleAtomClick(e);
+  isDragging = false;
+});
+
+renderer.domElement.addEventListener('wheel', e => {
+  zoom += e.deltaY*0.02; zoom = Math.max(3, Math.min(35, zoom));
+  camera.position.z = zoom; e.preventDefault();
+}, {passive:false});
+
+// Touch
+let lastTouchDist = 0, touchDidMove = false;
+renderer.domElement.addEventListener('touchstart', e => {
+  touchDidMove = false;
+  if (e.touches.length===1) { isDragging=true; isRightDrag=false; mouseX=e.touches[0].clientX; mouseY=e.touches[0].clientY; }
+  else if (e.touches.length===2) lastTouchDist = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+  e.preventDefault();
+}, {passive:false});
+
+renderer.domElement.addEventListener('touchmove', e => {
+  touchDidMove = true;
+  if (e.touches.length===1 && isDragging) {
+    const dx=e.touches[0].clientX-mouseX, dy=e.touches[0].clientY-mouseY;
+    mouseX=e.touches[0].clientX; mouseY=e.touches[0].clientY;
+    rotY+=dx*0.01; rotX+=dy*0.01;
+    moleculeGroup.rotation.y=rotY; moleculeGroup.rotation.x=rotX;
+  } else if (e.touches.length===2) {
+    const dist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+    zoom-=(dist-lastTouchDist)*0.05; zoom=Math.max(3,Math.min(35,zoom)); camera.position.z=zoom; lastTouchDist=dist;
+  }
+  e.preventDefault();
+}, {passive:false});
+
+renderer.domElement.addEventListener('touchend', e => {
+  if (!touchDidMove && e.changedTouches.length===1) {
+    const t = e.changedTouches[0];
+    handleAtomClickCoord(t.clientX, t.clientY);
+  }
+  isDragging=false;
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  ATOM CLICK — RAYCASTING
+// ═══════════════════════════════════════════════════════════════════════════════
+function handleAtomClick(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  handleAtomClickCoord(e.clientX, e.clientY);
+}
+
+function handleAtomClickCoord(cx, cy) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  const mouse = new THREE.Vector2(
+    ((cx - rect.left) / rect.width) * 2 - 1,
+    -((cy - rect.top) / rect.height) * 2 + 1
+  );
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(mouse, camera);
+  const meshes = atomMeshes.map(a => a.mesh);
+  const hits = raycaster.intersectObjects(meshes);
+  if (hits.length === 0) return;
+
+  const hitMesh = hits[0].object;
+  const entry = atomMeshes.find(a => a.mesh === hitMesh);
+  if (!entry) return;
+  const idx = entry.atomIndex;
+
+  // Highlight clicked atom briefly
+  flashAtom(hitMesh);
+
+  if (angleSel.length < 3) {
+    // Avoid duplicate
+    if (angleSel.includes(idx)) return;
+    angleSel.push(idx);
+  }
+
+  if (angleSel.length === 3) {
+    computeAndShowAngle();
+  }
+  updateAngleUI();
+}
+
+function flashAtom(mesh) {
+  const origColor = mesh.material.color.getHex();
+  mesh.material.color.set(0xffdd00);
+  setTimeout(() => mesh.material.color.set(origColor), 300);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  ANGLE COMPUTATION + 3D ARC
+// ═══════════════════════════════════════════════════════════════════════════════
+function computeAndShowAngle() {
+  if (angleSel.length !== 3) return;
+  const mol = currentMol;
+  const [i1, iv, i2] = angleSel; // i1=arm1, iv=vertex, i2=arm2
+
+  const pA = new THREE.Vector3(...mol.atoms[i1].pos);
+  const pV = new THREE.Vector3(...mol.atoms[iv].pos);
+  const pB = new THREE.Vector3(...mol.atoms[i2].pos);
+
+  const vA = new THREE.Vector3().subVectors(pA, pV).normalize();
+  const vB = new THREE.Vector3().subVectors(pB, pV).normalize();
+  const cosA = Math.max(-1, Math.min(1, vA.dot(vB)));
+  const angleDeg = (Math.acos(cosA) * 180 / Math.PI);
+
+  // Clear old angle objects
+  clearAngleObjects();
+
+  // Draw 3D arc at vertex
+  drawAngleArc(pV, vA, vB, angleDeg);
+
+  // Draw two highlight lines
+  drawAngleLine(pV, pA);
+  drawAngleLine(pV, pB);
+
+  // Highlight selected atoms
+  highlightAtom(i1, 0xffdd00);
+  highlightAtom(iv, 0xff6600);
+  highlightAtom(i2, 0xffdd00);
+
+  // Show in sidebar
+  const A = mol.atoms[i1].el, V = mol.atoms[iv].el, B = mol.atoms[i2].el;
+  document.getElementById('angle-result').style.display = 'block';
+  document.getElementById('angle-val').textContent = angleDeg.toFixed(1) + '°';
+  document.getElementById('angle-atoms').textContent = `${A}(${i1}) — ${V}(${iv}) — ${B}(${i2})`;
+}
+
+function drawAngleArc(vertex, vA, vB, angleDeg) {
+  // Arc in the plane of vA and vB
+  const arcR = 0.55;
+  const steps = 48;
+  const points = [];
+
+  // Gram-Schmidt: make orthonormal basis from vA, and perpendicular in vA/vB plane
+  const e1 = vA.clone();
+  const e2 = new THREE.Vector3().copy(vB).addScaledVector(e1, -vB.dot(e1)).normalize();
+
+  const totalAngle = Math.acos(Math.max(-1, Math.min(1, vA.dot(vB))));
+
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * totalAngle;
+    const pt = new THREE.Vector3()
+      .addScaledVector(e1, Math.cos(t))
+      .addScaledVector(e2, Math.sin(t))
+      .multiplyScalar(arcR)
+      .add(vertex);
+    points.push(pt);
+  }
+
+  const geo = new THREE.BufferGeometry().setFromPoints(points);
+  const mat = new THREE.LineBasicMaterial({color:0xf0883e, linewidth:2, depthTest:false});
+  const arc = new THREE.Line(geo, mat);
+  moleculeGroup.add(arc);
+  angleObjects.push(arc);
+
+  // Label at midpoint of arc
+  const midT = totalAngle / 2;
+  const midPt = new THREE.Vector3()
+    .addScaledVector(e1, Math.cos(midT))
+    .addScaledVector(e2, Math.sin(midT))
+    .multiplyScalar(arcR * 1.55)
+    .add(vertex);
+
+  const labelSprite = makeLabel(angleDeg.toFixed(1) + '°', '#f0883e', 180, 80, 32);
+  labelSprite.position.copy(midPt);
+  labelSprite.scale.set(1.1, 0.45, 1);
+  moleculeGroup.add(labelSprite);
+  angleObjects.push(labelSprite);
+}
+
+function drawAngleLine(from, to) {
+  const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+  const mat = new THREE.LineDashedMaterial({color:0xf0883e, dashSize:0.15, gapSize:0.1, depthTest:false});
+  const line = new THREE.Line(geo, mat);
+  line.computeLineDistances();
+  moleculeGroup.add(line);
+  angleObjects.push(line);
+}
+
+function highlightAtom(idx, color) {
+  const entry = atomMeshes.find(a => a.atomIndex === idx);
+  if (entry) {
+    entry.mesh.material = entry.mesh.material.clone();
+    entry.mesh.material.emissive = new THREE.Color(color);
+    entry.mesh.material.emissiveIntensity = 0.5;
+  }
+}
+
+function clearAngleObjects() {
+  angleObjects.forEach(o => moleculeGroup.remove(o));
+  angleObjects = [];
+  // Reset emissive on all atoms
+  atomMeshes.forEach(a => {
+    a.mesh.material.emissive = new THREE.Color(0x000000);
+    a.mesh.material.emissiveIntensity = 0;
+  });
+}
+
+function clearAngle() {
+  angleSel = [];
+  clearAngleObjects();
+  document.getElementById('angle-result').style.display = 'none';
+  updateAngleUI();
+}
+
+function updateAngleUI() {
+  const steps = [
+    {numEl: document.getElementById('step1-num'), textEl: document.getElementById('step1-text'), label:'Click atom A (first arm)', done: angleSel.length >= 1},
+    {numEl: document.getElementById('step2-num'), textEl: document.getElementById('step2-text'), label:'Click atom B (vertex)',    done: angleSel.length >= 2},
+    {numEl: document.getElementById('step3-num'), textEl: document.getElementById('step3-text'), label:'Click atom C (second arm)',done: angleSel.length >= 3},
+  ];
+  steps.forEach((s, i) => {
+    s.numEl.className = 'step-num';
+    if (s.done) { s.numEl.classList.add('done'); s.numEl.textContent = '✓'; }
+    else if (i === angleSel.length) { s.numEl.classList.add('active'); s.numEl.textContent = i+1; }
+    else { s.numEl.textContent = i+1; }
+
+    if (s.done && i < angleSel.length) {
+      const mol = currentMol;
+      if (mol && angleSel[i] !== undefined) s.textEl.textContent = `${mol.atoms[angleSel[i]].el} (atom ${angleSel[i]})`;
+    } else {
+      s.textEl.textContent = s.label;
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  LABEL SPRITE
+// ═══════════════════════════════════════════════════════════════════════════════
+function makeLabel(text, color, w=128, h=64, fontSize=36) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.font = `bold ${fontSize}px Arial`;
+  ctx.fillStyle = color || '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, w/2, h/2);
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({map:tex, depthTest:false, transparent:true});
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.7, 0.35, 1);
+  return sprite;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  BUILD MOLECULE
+// ═══════════════════════════════════════════════════════════════════════════════
+function buildMolecule(key) {
+  // Clear
+  while (moleculeGroup.children.length) moleculeGroup.remove(moleculeGroup.children[0]);
+  labelSprites = []; atomMeshes = []; ringObjects = []; angleObjects = [];
+  angleSel = [];
+  updateAngleUI();
+  document.getElementById('angle-result').style.display = 'none';
+
+  const mol = MOLECULES[key];
+  currentMol = mol; currentMolKey = key;
+
+  const usedElements = new Set(mol.atoms.map(a => a.el));
+
+  // Atoms
+  mol.atoms.forEach((atom, i) => {
+    const el = ELEMENT_DATA[atom.el] || ELEMENT_DATA['C'];
+    const r = el.radius * atomScaleFactor * 0.5;
+    const geo = new THREE.SphereGeometry(r, 32, 32);
+    const mat = new THREE.MeshPhongMaterial({color:el.color, shininess:80, specular:0x444444, emissive:0x000000});
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(...atom.pos);
+    moleculeGroup.add(mesh);
+    atomMeshes.push({mesh, atomIndex:i});
+
+    const sprite = makeLabel(atom.el, '#ffffff');
+    sprite.position.set(atom.pos[0], atom.pos[1]+r+0.18, atom.pos[2]);
+    sprite.visible = settings.labels;
+    moleculeGroup.add(sprite);
+    labelSprites.push(sprite);
+  });
+
+  // Bonds
+  if (settings.bonds) {
+    mol.bonds.forEach((bond, bi) => {
+      const order = mol.bondOrders[bi] || 1;
+      const a0 = mol.atoms[bond[0]], a1 = mol.atoms[bond[1]];
+      const start = new THREE.Vector3(...a0.pos), end = new THREE.Vector3(...a1.pos);
+      if (order >= 2) {
+        const offs = order === 3 ? 0.15 : 0.12;
+        drawBondCylinder(start, end, bondRadius*0.65, 0xcccccc, -offs);
+        drawBondCylinder(start, end, bondRadius*0.65, 0xcccccc,  offs);
+        if (order === 3) drawBondCylinder(start, end, bondRadius*0.65, 0xcccccc, 0);
+      } else {
+        drawBondCylinder(start, end, bondRadius, 0xaaaaaa, 0);
+      }
+    });
+  }
+
+  // Aromatic ring highlights
+  if (settings.rings && mol.aromaticRings) {
+    mol.aromaticRings.forEach(ring => drawRingHighlight(mol.atoms, ring));
+  }
+
+  updateLegend(usedElements);
+  updateInfoPanel(mol);
+  document.getElementById('overlay-name').textContent = mol.name;
+  document.getElementById('overlay-formula').textContent = mol.formula;
+
+  const span = getSpan(mol.atoms);
+  zoom = Math.max(6, span * 2.8);
+  camera.position.z = zoom;
+}
+
+function drawBondCylinder(start, end, radius, color, offset) {
+  const dir = new THREE.Vector3().subVectors(end, start);
+  const len = dir.length();
+  const perp = new THREE.Vector3(-dir.y, dir.x, dir.z).normalize().multiplyScalar(offset);
+  const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+  const geo = new THREE.CylinderGeometry(radius, radius, len, 12);
+  const mat = new THREE.MeshPhongMaterial({color, shininess:40});
+  const cyl = new THREE.Mesh(geo, mat);
+  cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+  cyl.position.copy(mid).add(perp);
+  moleculeGroup.add(cyl);
+}
+
+function drawRingHighlight(atoms, ringIndices) {
+  // Draw a translucent polygon for the aromatic ring
+  const pts = ringIndices.map(i => new THREE.Vector3(...atoms[i].pos));
+  // Create a flat disk at ring centroid
+  const centroid = new THREE.Vector3();
+  pts.forEach(p => centroid.add(p));
+  centroid.divideScalar(pts.length);
+
+  // Custom ring geometry (fan triangles from centroid)
+  const positions = [];
+  for (let i = 0; i < pts.length; i++) {
+    const next = pts[(i+1) % pts.length];
+    positions.push(centroid.x, centroid.y, centroid.z);
+    positions.push(pts[i].x, pts[i].y, pts[i].z);
+    positions.push(next.x, next.y, next.z);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshBasicMaterial({color:0x58a6ff, transparent:true, opacity:0.08, side:THREE.DoubleSide, depthWrite:false});
+  const mesh = new THREE.Mesh(geo, mat);
+  moleculeGroup.add(mesh);
+  ringObjects.push(mesh);
+
+  // Dashed ring outline
+  const outlinePts = [...pts, pts[0]];
+  const outlineGeo = new THREE.BufferGeometry().setFromPoints(outlinePts);
+  const outlineMat = new THREE.LineBasicMaterial({color:0x58a6ff, transparent:true, opacity:0.35});
+  const outline = new THREE.Line(outlineGeo, outlineMat);
+  moleculeGroup.add(outline);
+  ringObjects.push(outline);
+}
+
+function getSpan(atoms) {
+  let max = 0;
+  atoms.forEach(a => { const d=Math.sqrt(a.pos[0]**2+a.pos[1]**2+a.pos[2]**2); if(d>max) max=d; });
+  return max;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  LEGEND
+// ═══════════════════════════════════════════════════════════════════════════════
+function updateLegend(elements) {
+  const legend = document.getElementById('atom-legend');
+  legend.innerHTML = '<h4>Atom legend</h4>';
+  elements.forEach(el => {
+    const data = ELEMENT_DATA[el]; if (!data) return;
+    const hex = '#' + data.color.toString(16).padStart(6,'0');
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<div class="legend-dot" style="background:${hex};border:1px solid rgba(255,255,255,0.2)"></div>${el} — ${data.name}`;
+    legend.appendChild(item);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  INFO PANEL
+// ═══════════════════════════════════════════════════════════════════════════════
+function updateInfoPanel(mol) {
+  const el = document.getElementById('mol-info');
+  const aroTag = mol.category==='aromatic' ? `<div class="geo-prop"><span class="prop-label">Type</span><span class="prop-val" style="color:#58a6ff">Aromatic ★</span></div>` : '';
+  el.innerHTML = `
+    <div class="geo-card">
+      <div class="mol-name">${mol.name}</div>
+      <div class="mol-formula">${mol.formula}</div>
+      ${aroTag}
+      <div class="geo-prop"><span class="prop-label">Geometry</span><span class="prop-val">${mol.geometry}</span></div>
+      <div class="geo-prop"><span class="prop-label">Bond angle</span><span class="prop-val">${mol.bondAngle}</span></div>
+      <div class="geo-prop"><span class="prop-label">Hybridization</span><span class="prop-val">${mol.hybridization}</span></div>
+      <div class="geo-prop"><span class="prop-label">Polarity</span><span class="prop-val">${mol.polarity}</span></div>
+      <div class="geo-prop"><span class="prop-label">Atoms</span><span class="prop-val">${mol.atoms.length}</span></div>
+      <div class="geo-prop"><span class="prop-label">Bonds</span><span class="prop-val">${mol.bonds.length}</span></div>
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  MOLECULE GRID
+// ═══════════════════════════════════════════════════════════════════════════════
+function buildMolGrid() {
+  const grid = document.getElementById('mol-grid');
+  grid.innerHTML = '';
+  Object.entries(MOLECULES).forEach(([key, mol]) => {
+    if (currentCategory !== 'all' && mol.category !== currentCategory) return;
+    const btn = document.createElement('button');
+    btn.className = 'mol-btn';
+    btn.id = 'mol-btn-' + key;
+    btn.innerHTML = `${mol.name}<div class="formula">${mol.formula}</div>`;
+    btn.onclick = () => selectMol(key);
+    if (key === currentMolKey) btn.classList.add('active');
+    grid.appendChild(btn);
+  });
+}
+
+function selectMol(key) {
+  currentMolKey = key;
+  buildMolGrid();
+  buildMolecule(key);
+  rotX=0; rotY=0; panX=0; panY=0;
+  moleculeGroup.rotation.set(0,0,0);
+  moleculeGroup.position.set(0,0,0);
+}
+
+function setCategory(cat, btn) {
+  currentCategory = cat;
+  document.querySelectorAll('.cat-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  buildMolGrid();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  TOGGLES / SLIDERS / VIEW
+// ═══════════════════════════════════════════════════════════════════════════════
+function toggleFeature(feature, btn) {
+  settings[feature] = !settings[feature];
+  btn.classList.toggle('on', settings[feature]);
+  if (feature==='labels') labelSprites.forEach(s => s.visible=settings.labels);
+  else if (feature==='axes') axesHelper.visible = settings.axes;
+  else buildMolecule(currentMolKey);
+}
+
+function updateAtomScale(v) {
+  atomScaleFactor = v/100;
+  document.getElementById('atom-scale-val').textContent = v+'%';
+  buildMolecule(currentMolKey);
+}
+
+function updateBondRadius(v) {
+  bondRadius = v/100;
+  document.getElementById('bond-r-val').textContent = v;
+  buildMolecule(currentMolKey);
+}
+
+function resetView() {
+  rotX=0; rotY=0; panX=0; panY=0;
+  moleculeGroup.rotation.set(0,0,0);
+  moleculeGroup.position.set(0,0,0);
+  if (currentMol) { zoom=Math.max(6,getSpan(currentMol.atoms)*2.8); camera.position.z=zoom; }
+}
+
+function setView(v) {
+  panX=0; panY=0; moleculeGroup.position.set(0,0,0);
+  if (v==='top')   { rotX=-Math.PI/2; rotY=0; }
+  if (v==='front') { rotX=0; rotY=0; }
+  if (v==='side')  { rotX=0; rotY=Math.PI/2; }
+  moleculeGroup.rotation.set(rotX, rotY, 0);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  RESIZE
+// ═══════════════════════════════════════════════════════════════════════════════
+window.addEventListener('resize', () => {
+  camera.aspect = container.clientWidth/container.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(container.clientWidth, container.clientHeight);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  ANIMATE
+// ═══════════════════════════════════════════════════════════════════════════════
+let autoRotAngle = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  if (settings.rotate && !isDragging) {
+    autoRotAngle += 0.008;
+    moleculeGroup.rotation.y = rotY + autoRotAngle;
+  }
+  renderer.render(scene, camera);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════════════════════════
+buildMolGrid();
+selectMol('methane');
+animate();
+
+</script>
+
+<button id="aboutInfoBtn" style="position:fixed;bottom:16px;left:16px;z-index:9999;width:38px;height:38px;border-radius:50%;background:#2d69ff;color:#fff;border:none;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.35);" title="About this tool">i</button>
+<div id="aboutOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:10000;align-items:center;justify-content:center;">
+  <div style="background:#161b22;color:#e6edf3;max-width:560px;width:90%;max-height:80vh;overflow:auto;border-radius:12px;padding:22px 26px;box-shadow:0 20px 50px rgba(0,0,0,0.5);font-family:system-ui,sans-serif;border-left:5px solid #58a6ff;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 style="margin:0;color:#58a6ff;font-size:16px;">ℹ️ About This Tool</h3>
+      <button id="aboutCloseBtn" style="background:none;border:none;color:#8b949e;font-size:20px;cursor:pointer;">&times;</button>
+    </div>
+    <div style="font-size:13.5px;line-height:1.65;color:#c9d1d9;">
+      <p><strong>What it does:</strong> An interactive 3D viewer for a built-in library of common molecules (e.g. methane, water). Drag to rotate and scroll to zoom, and click pairs of atoms to measure bond angles live. Displays each molecule's geometry, bond angle, hybridization, and polarity alongside the 3D model.</p>
+      <p><strong>How it works:</strong> Molecular geometries are hardcoded from known structural data and rendered using the <code>Three.js</code> graphics engine (loaded from an external CDN).</p>
+      <p><strong>Offline use:</strong> The molecule selector and property panel work without internet, but the 3D viewer requires an internet connection to load Three.js.</p>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var btn=document.getElementById('aboutInfoBtn');
+  var ov=document.getElementById('aboutOverlay');
+  var close=document.getElementById('aboutCloseBtn');
+  if(btn){btn.addEventListener('click',function(){ov.style.display='flex';});}
+  if(close){close.addEventListener('click',function(){ov.style.display='none';});}
+  if(ov){ov.addEventListener('click',function(e){ if(e.target===ov) ov.style.display='none'; });}
+})();
+</script>
+</body>
+</html>

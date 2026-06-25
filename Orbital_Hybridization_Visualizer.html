@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hybridization Viewer: sp, sp², sp³, sp³d, sp³d²</title>
+  <style>
+    :root{
+      --bg:#0d1117;
+      --panel:#141b25;
+      --panel2:#10161f;
+      --border:#2b3646;
+      --text:#eef5ff;
+      --muted:#aeb9c9;
+      --accent:#72a7ff;
+      --green:#9ce594;
+      --blue:#3d82ff;
+      --orange:#ff9f1c;
+      --ref:#8a93a3;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background:var(--bg);
+      color:var(--text);
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    }
+    header{
+      padding:16px 22px 12px;
+      border-bottom:1px solid var(--border);
+      background:linear-gradient(180deg,#17202d,#0f151e);
+    }
+    h1{margin:0 0 6px;font-size:25px;line-height:1.15}
+    header p{margin:0;color:var(--muted);font-size:15px;max-width:980px}
+
+    .wrap{
+      display:grid;
+      grid-template-columns:300px minmax(0, 1fr);
+      gap:0;
+      align-items:start;
+      min-height:calc(100vh - 84px);
+    }
+
+    aside{
+      background:var(--panel);
+      border-right:1px solid var(--border);
+      padding:18px;
+      position:sticky;
+      top:0;
+      align-self:start;
+      height:calc(100vh - 84px);
+      overflow:auto;
+    }
+
+    main{ padding:18px; min-width:0; }
+
+    .card{
+      background:var(--panel2);
+      border:1px solid var(--border);
+      border-radius:14px;
+      padding:14px;
+      margin-bottom:16px;
+      box-shadow:0 10px 24px rgba(0,0,0,.18);
+    }
+    .card h2{margin:0 0 12px;font-size:17px;color:var(--accent)}
+    .modeButtons{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .modeBtn{
+      border:1px solid #31527f; background:#17335b; color:#e9f3ff;
+      border-radius:10px; padding:10px; font-weight:700; cursor:pointer;
+    }
+    .modeBtn.active{ background:#2d69ff; border-color:#78a7ff; }
+    .checkRow{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px;color:#dde5f2}
+    .checkRow input{width:auto}
+    .checkRow.ref{color:var(--muted)}
+    .legend{display:grid;gap:8px;font-size:14px}
+    .legend-item{display:flex;align-items:center;gap:10px;color:#dfe7f5}
+    .swatch{width:18px;height:18px;border-radius:5px;border:1px solid rgba(255,255,255,.16)}
+    .sw-blue{background:var(--blue)}
+    .sw-orange{background:var(--orange)}
+    .sw-ref{background:var(--ref)}
+    .small{font-size:13px;color:var(--muted);line-height:1.5}
+    .desc p{margin:6px 0;color:#dbe4f3;line-height:1.6}
+    .note-list{margin:8px 0 0 18px;color:#dbe4f3}
+    .note-list li{margin:7px 0}
+    .viewerCard{padding:12px}
+    .sectionTitle{font-size:15px;color:#dbe8ff;margin:0 0 10px;font-weight:700}
+    #panel2d{ display:flex; flex-direction:column; gap:18px; }
+    #panel3d{ display:flex; flex-direction:column; gap:18px; }
+    .hidden{display:none !important}
+    .gridRow{
+      display:grid;
+      gap:10px;
+      background:#05080d;
+      border:1px solid #202734;
+      border-radius:12px;
+      padding:10px;
+    }
+    .cellLabel{ text-align:center; font-size:13px; color:#cdddf5; margin-top:6px; }
+    canvas.cellCanvas{ width:100%; height:220px; display:block; background:#05080d; border-radius:8px; }
+    .viewer3dPane{ width:100%; height:240px; display:block; border-radius:8px; overflow:hidden; background:#05080d; }
+    .footer-note{margin-top:6px;color:#b7c2d1;font-size:12.5px;line-height:1.4}
+    .empty-msg{ color:#6b7785; font-size:13px; text-align:center; padding:30px 0; }
+
+    @media (max-width: 1024px){
+      .wrap{grid-template-columns:1fr;}
+      aside{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border);}
+    }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Hybridization Viewer: sp, sp², sp³, sp³d, sp³d²</h1>
+  <p id="headerSub">An atom's s, p (and for the higher types, d) orbitals mix into a set of equivalent hybrid orbitals. sp, sp² and sp³ have both 2D and 3D views; sp³d and sp³d² are 3D-only, since their shapes can't be shown honestly on a flat slice.</p>
+</header>
+
+<div class="wrap">
+  <aside>
+    <div class="card">
+      <h2>Hybridization type</h2>
+      <div class="modeButtons" style="grid-template-columns:1fr 1fr 1fr; gap:8px;">
+        <button class="modeBtn hybrid-mode-btn active" data-hmode="sp">sp</button>
+        <button class="modeBtn hybrid-mode-btn" data-hmode="sp2">sp²</button>
+        <button class="modeBtn hybrid-mode-btn" data-hmode="sp3">sp³</button>
+        <button class="modeBtn hybrid-mode-btn" data-hmode="sp3d">sp³d</button>
+        <button class="modeBtn hybrid-mode-btn" data-hmode="sp3d2">sp³d²</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>View mode</h2>
+      <div class="modeButtons">
+        <button id="btn2d" class="modeBtn active">2D</button>
+        <button id="btn3d" class="modeBtn">3D</button>
+      </div>
+      <div class="checkRow" style="margin-top:12px"><input type="checkbox" id="autoRotate3D" checked> <label for="autoRotate3D" style="margin:0">Auto-rotate (3D)</label></div>
+      <p class="small">Scroll over a 3D box to zoom in/out.</p>
+    </div>
+
+    <div class="card">
+      <h2>Atomic orbitals (before)</h2>
+      <div id="pureChecks"></div>
+    </div>
+
+    <div class="card">
+      <h2>Hybrid orbitals (after)</h2>
+      <div id="hybridChecks"></div>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="legend-item"><span class="swatch sw-blue"></span> Big / positive lobe</div>
+        <div class="legend-item"><span class="swatch sw-orange"></span> Small / negative lobe</div>
+        <div class="legend-item"><span class="swatch sw-ref"></span> Unhybridized orbital</div>
+      </div>
+      <p class="small">Every orbital shows its own coordinate axes (x, y, and z in 3D) so you can see exactly which way it points.</p>
+    </div>
+  </aside>
+
+  <main>
+    <div class="card">
+      <h3 id="modeTitle" style="margin:0 0 8px;font-size:20px"></h3>
+      <p class="desc"><span id="modeFormula" style="color:var(--green);font-weight:700"></span> <span id="modeFormulaNote"></span></p>
+      <ul class="note-list" id="modeNotes"></ul>
+    </div>
+
+    <div class="card viewerCard">
+      <div id="panel2d">
+        <div>
+          <div class="sectionTitle">Atomic orbitals — before hybridization</div>
+          <div id="beforeGrid2D" class="gridRow"></div>
+        </div>
+        <div>
+          <div class="sectionTitle" id="afterTitle2D">hybrid orbitals — after mixing</div>
+          <div id="afterGrid2D" class="gridRow"></div>
+        </div>
+        <div>
+          <div class="sectionTitle" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <span id="comboTitle2D">All hybrids together — one coordinate system</span>
+            <div id="comboChecks2D" style="display:flex; gap:16px; align-items:center; font-size:13px; font-weight:400; color:#dde5f2; flex-wrap:wrap;"></div>
+          </div>
+          <div class="gridRow" style="grid-template-columns:1fr;">
+            <canvas id="comboCanvas2D" class="cellCanvas" style="height:360px"></canvas>
+          </div>
+          <p class="small" id="combo2DNote" style="margin-top:6px"></p>
+        </div>
+      </div>
+
+      <div id="panel3d" class="hidden">
+        <div>
+          <div class="sectionTitle">Atomic orbitals — before hybridization</div>
+          <div id="before3DWrap" class="viewer3dPane" style="height:260px"></div>
+        </div>
+        <div>
+          <div class="sectionTitle" id="afterTitle3D">hybrid orbitals — after mixing</div>
+          <div id="after3DWrap" class="viewer3dPane" style="height:260px"></div>
+        </div>
+        <div>
+          <div class="sectionTitle" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <span id="comboTitle3D">All hybrids together — one coordinate system</span>
+            <div id="comboChecks3D" style="display:flex; gap:16px; align-items:center; font-size:13px; font-weight:400; color:#dde5f2; flex-wrap:wrap;"></div>
+          </div>
+          <div id="comboWrap" class="viewer3dPane" style="height:380px"></div>
+          <p class="small" style="margin-top:6px">Drag to rotate, scroll to zoom — independent of the boxes above.</p>
+        </div>
+      </div>
+
+      <div class="footer-note" id="footerNote">
+        Each box is one orbital, shown on its own with its own axes — nothing is combined or summed together.
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const POS_HEX = 0x3d82ff;
+const NEG_HEX = 0xff9f1c;
+const REF_POS_HEX = 0x7c8aa6;
+const REF_NEG_HEX = 0xb08a5c;
+const AXIS_COLOR = '#7e8aa0';
+
+function hexToRGB(hex){ return [(hex>>16)&255,(hex>>8)&255,hex&255]; }
+function rgba(hex, a){ const [r,g,b]=hexToRGB(hex); return `rgba(${r},${g},${b},${a})`; }
+function deg2rad(d){ return d*Math.PI/180; }
+
+/* ---------------------------------------------------------
+   HYBRIDIZATION MODES — each mode says which p-orbitals get
+   mixed in (the rest default to "unhybridized") and which
+   direction vectors the resulting hybrids point in. sp3's
+   directions are true 3D tetrahedral vectors, not just angles
+   in one plane — handled generically everywhere below.
+--------------------------------------------------------- */
+const MODE_DEFS = {
+  sp: {
+    label: 'sp', geometryLabel: 'Linear, 180°',
+    usedP: ['px'],
+    hybridDirs: [[1,0,0], [-1,0,0]],
+    title: 'sp: 1 s-orbital + 1 p-orbital → 2 equivalent hybrids',
+    formula: 'ψᵢ = (1/√2)·s ± (1/√2)·p',
+    formulaNote: '— each hybrid is mostly p-shaped but with one lobe bigger than the other.',
+    notes: [
+      '2 orbitals in → 2 orbitals out. Nothing is created or destroyed, just reshaped.',
+      'Both hybrids are identical in shape, pointing in exactly opposite directions (180° apart).',
+      '2p_y and 2p_z are left out — both perpendicular to the hybrid axis, so neither can mix in. They typically go on to form two separate π bonds.'
+    ]
+  },
+  sp2: {
+    label: 'sp²', geometryLabel: 'Trigonal planar, 120°',
+    usedP: ['px','py'],
+    hybridDirs: [0,120,240].map(a => [Math.cos(deg2rad(a)), Math.sin(deg2rad(a)), 0]),
+    title: 'sp²: 1 s-orbital + 2 p-orbitals → 3 equivalent hybrids',
+    formula: 'ψᵢ = (1/√3)·s ± √(2/3)·p',
+    formulaNote: '— each hybrid is mostly p-shaped but with one lobe much bigger than the other.',
+    notes: [
+      '3 orbitals in → 3 orbitals out. Nothing is created or destroyed, just reshaped.',
+      'All three hybrids are identical in shape, just rotated 120° apart.',
+      '2p_z is left out — it points straight up/down, perpendicular to the other three, so it can\'t mix with them. It typically goes on to form a π bond.'
+    ]
+  },
+  sp3: {
+    label: 'sp³', geometryLabel: 'Tetrahedral, 109.5°',
+    usedP: ['px','py','pz'],
+    hybridRawDirs: [[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]],
+    hybridDirs: [[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(v => {
+      const n = Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+      return [v[0]/n, v[1]/n, v[2]/n];
+    }),
+    title: 'sp³: 1 s-orbital + 3 p-orbitals → 4 equivalent hybrids',
+    formula: 'ψᵢ = (1/2)·s ± (1/2)·p ± (1/2)·p ± (1/2)·p',
+    formulaNote: '— every p-orbital is used up, so nothing is left unhybridized.',
+    notes: [
+      '4 orbitals in → 4 orbitals out. Nothing is created or destroyed, just reshaped.',
+      'All four hybrids are identical in shape, pointing to the corners of a tetrahedron (109.5° apart).',
+      'Every p-orbital (2pₓ, 2p_y, 2p_z) gets used — there is no unhybridized orbital left over in sp³.'
+    ]
+  },
+  sp3d: {
+    label: 'sp³d', geometryLabel: 'Trigonal bipyramidal, 90° / 120°',
+    usedP: ['px','py','pz'], usedD: ['dz2'], threeDOnly: true,
+    hybridDirs: [0,120,240].map(a => [Math.cos(deg2rad(a)), Math.sin(deg2rad(a)), 0]).concat([[0,0,1],[0,0,-1]]),
+    title: 'sp³d: 1 s + 3 p + 1 d orbital (d_z²) → 5 equivalent hybrids',
+    formula: 'ψᵢ = mix of s, p, and d_z² orbitals',
+    formulaNote: '— the textbook choice of d orbital is d_z², since its lobes already point along an axis.',
+    notes: [
+      '5 orbitals in → 5 orbitals out. Nothing is created or destroyed, just reshaped.',
+      '3 hybrids sit in a plane 120° apart (equatorial); the other 2 point straight up/down, 90° from that plane (axial).',
+      'Only d_z² is used here — the other four d orbitals (d_x²−y², d_xy, d_xz, d_yz) aren\'t involved in standard sp³d hybridization, so they\'re left out of this viewer entirely.'
+    ]
+  },
+  sp3d2: {
+    label: 'sp³d²', geometryLabel: 'Octahedral, 90°',
+    usedP: ['px','py','pz'], usedD: ['dz2','dx2y2'], threeDOnly: true,
+    hybridDirs: [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],
+    title: 'sp³d²: 1 s + 3 p + 2 d orbitals (d_z², d_x²−y²) → 6 equivalent hybrids',
+    formula: 'ψᵢ = mix of s, p, d_z², and d_x²−y² orbitals',
+    formulaNote: '— both d orbitals used point along the axes, matching the p orbitals they combine with.',
+    notes: [
+      '6 orbitals in → 6 orbitals out. Nothing is created or destroyed, just reshaped.',
+      'All six hybrids point to the corners of an octahedron: ±x, ±y, ±z — each 90° from its neighbors.',
+      'd_z² and d_x²−y² are used because their lobes point along the same axes as the p orbitals; the other three d orbitals (d_xy, d_xz, d_yz) point between the axes and aren\'t part of standard sp³d² hybridization.'
+    ]
+  }
+};
+
+let currentHMode = 'sp';
+
+function pureTypeDefs(mode) {
+  const base = [
+    { id:'s',  label:'2s',  kind:'s', dir:[0,0,0] },
+    { id:'px', label:'2px', kind:'p', dir:[1,0,0] },
+    { id:'py', label:'2py', kind:'p', dir:[0,1,0] },
+    { id:'pz', label:'2pz', kind:'p', dir:[0,0,1] }
+  ];
+  const def = MODE_DEFS[mode];
+  const usedD = (def && def.usedD) || [];
+  if (usedD.includes('dz2'))   base.push({ id:'dz2',   label:'3dz²',   kind:'dz2',   dir:[0,0,1] });
+  if (usedD.includes('dx2y2')) base.push({ id:'dx2y2', label:'3dx²-y²', kind:'dx2y2', dir:[1,0,0] });
+  return base;
+}
+function getPureSpecs(mode) {
+  const def = MODE_DEFS[mode];
+  return pureTypeDefs(mode).map(t => ({
+    ...t,
+    isRef: t.kind === 'p' && !def.usedP.includes(t.id)
+  }));
+}
+function getHybridSpecs(mode) {
+  const def = MODE_DEFS[mode];
+  return def.hybridDirs.map((dir, i) => ({
+    id:'h'+(i+1), label:'ψ'+(i+1), kind:'hybrid', dir, hybridIndex:i,
+    rawDir: def.hybridRawDirs ? def.hybridRawDirs[i] : null
+  }));
+}
+function unhybridizedSpecs(mode) {
+  return getPureSpecs(mode).filter(s => s.isRef);
+}
+
+/* ---------------------------------------------------------
+   DOM
+--------------------------------------------------------- */
+const btn2d = document.getElementById('btn2d');
+const btn3d = document.getElementById('btn3d');
+const panel2d = document.getElementById('panel2d');
+const panel3d = document.getElementById('panel3d');
+const beforeGrid2D = document.getElementById('beforeGrid2D');
+const afterGrid2D = document.getElementById('afterGrid2D');
+const before3DWrap = document.getElementById('before3DWrap');
+const after3DWrap = document.getElementById('after3DWrap');
+const footerNote = document.getElementById('footerNote');
+const autoRotate3DEl = document.getElementById('autoRotate3D');
+const comboWrap = document.getElementById('comboWrap');
+const comboCanvas2D = document.getElementById('comboCanvas2D');
+const pureChecksEl = document.getElementById('pureChecks');
+const hybridChecksEl = document.getElementById('hybridChecks');
+const comboChecks3DEl = document.getElementById('comboChecks3D');
+const comboChecks2DEl = document.getElementById('comboChecks2D');
+const modeTitleEl = document.getElementById('modeTitle');
+const modeFormulaEl = document.getElementById('modeFormula');
+const modeFormulaNoteEl = document.getElementById('modeFormulaNote');
+const modeNotesEl = document.getElementById('modeNotes');
+const afterTitle2DEl = document.getElementById('afterTitle2D');
+const afterTitle3DEl = document.getElementById('afterTitle3D');
+const comboTitle2DEl = document.getElementById('comboTitle2D');
+const comboTitle3DEl = document.getElementById('comboTitle3D');
+const combo2DNoteEl = document.getElementById('combo2DNote');
+
+let currentView = '2d';
+
+// Plain-JS visibility state (source of truth), rebuilt whenever the
+// hybridization mode changes. Checkbox DOM elements are generated
+// fresh each time and just read/write into these maps.
+let pureChecked = {};
+let hybridChecked = {};
+let comboState3D = {};   // keys: hybrid ids ('h1'..) and unhybridized pure ids ('px'/'py'/'pz') — never collide
+let comboState2D = {};
+let comboAutoRotateOn = true;
+
+function resetStateForMode(mode) {
+  const pures = getPureSpecs(mode);
+  const hybrids = getHybridSpecs(mode);
+  pureChecked = {};
+  pures.forEach(s => { pureChecked[s.id] = !s.isRef; });
+  hybridChecked = {};
+  hybrids.forEach(s => { hybridChecked[s.id] = true; });
+  comboState3D = {};
+  comboState2D = {};
+  hybrids.forEach(s => { comboState3D[s.id] = true; comboState2D[s.id] = true; });
+  pures.filter(s => s.isRef).forEach(s => { comboState3D[s.id] = false; comboState2D[s.id] = false; });
+}
+
+function pureVisible(){ return getPureSpecs(currentHMode).filter(s => pureChecked[s.id]); }
+function hybridVisible(){ return getHybridSpecs(currentHMode).filter(s => hybridChecked[s.id]); }
+function comboVisible(){
+  const hybrids = getHybridSpecs(currentHMode).filter(s => comboState3D[s.id]);
+  const extras = unhybridizedSpecs(currentHMode).filter(s => comboState3D[s.id]);
+  return hybrids.concat(extras);
+}
+function comboVisible2D(){ return getHybridSpecs(currentHMode).filter(s => comboState2D[s.id]); }
+function comboUnhybridVisible2D(){ return unhybridizedSpecs(currentHMode).filter(s => comboState2D[s.id]); }
+
+/* ---------------------------------------------------------
+   Dynamic checkbox row builder — shared by every checklist
+   in this viewer (pure orbitals, hybrid orbitals, both combo
+   sections). `items` is [{id,label,refStyle}], `stateMap` is the
+   plain-object source of truth, `onChange` runs after a toggle.
+--------------------------------------------------------- */
+function buildCheckRow(container, items, stateMap, onChange, compact) {
+  container.innerHTML = '';
+  items.forEach(item => {
+    const wrap = document.createElement(compact ? 'span' : 'div');
+    wrap.className = compact ? '' : ('checkRow' + (item.refStyle ? ' ref' : ''));
+    if (compact) wrap.style.cssText = 'display:flex;align-items:center;gap:5px;' + (item.refStyle ? 'color:#aab3c2;' : '');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = !!stateMap[item.id];
+    input.style.width = 'auto';
+    const label = document.createElement('label');
+    label.style.margin = '0';
+    label.innerHTML = item.label;
+    wrap.appendChild(input);
+    wrap.appendChild(label);
+    input.addEventListener('change', () => { stateMap[item.id] = input.checked; onChange(); });
+    container.appendChild(wrap);
+  });
+}
+
+function pTypeLabel(id) { return id==='px' ? '2p<sub>x</sub>' : id==='py' ? '2p<sub>y</sub>' : '2p<sub>z</sub>'; }
+function orbitalLabel(spec) {
+  if (spec.kind === 's') return '2s';
+  if (spec.kind === 'p') return pTypeLabel(spec.id);
+  if (spec.kind === 'dz2') return '3d<sub>z²</sub>';
+  if (spec.kind === 'dx2y2') return '3d<sub>x²−y²</sub>';
+  return spec.label || spec.id;
+}
+
+function renderAllCheckLists() {
+  const pures = getPureSpecs(currentHMode);
+  const hybrids = getHybridSpecs(currentHMode);
+  const unhybrids = unhybridizedSpecs(currentHMode);
+
+  buildCheckRow(pureChecksEl, pures.map(s => ({
+    id:s.id,
+    label: orbitalLabel(s) + (s.isRef ? ' (unhybridized)' : ''),
+    refStyle:s.isRef
+  })), pureChecked, refresh);
+
+  buildCheckRow(hybridChecksEl, hybrids.map(s => ({ id:s.id, label:'ψ<sub>'+(s.hybridIndex+1)+'</sub>' })), hybridChecked, refresh);
+
+  const combo3Ditems = hybrids.map(s => ({ id:s.id, label:'ψ'+(s.hybridIndex+1) }))
+    .concat(unhybrids.map(s => ({ id:s.id, label:pTypeLabel(s.id)+' (unhybridized)', refStyle:true })));
+  buildCheckRow(comboChecks3DEl, combo3Ditems, comboState3D, () => { if (comboViewer) buildComboScene(); }, true);
+
+  // Auto-rotate toggle appended separately so its state stays distinct
+  // from the per-orbital visibility map.
+  const autoWrap = document.createElement('span');
+  autoWrap.style.cssText = 'display:flex;align-items:center;gap:5px;';
+  const autoInput = document.createElement('input');
+  autoInput.type = 'checkbox'; autoInput.checked = comboAutoRotateOn; autoInput.style.width='auto';
+  const autoLabel = document.createElement('label'); autoLabel.style.margin='0'; autoLabel.textContent = 'Auto-rotate';
+  autoInput.addEventListener('change', () => { comboAutoRotateOn = autoInput.checked; });
+  autoWrap.appendChild(autoInput); autoWrap.appendChild(autoLabel);
+  comboChecks3DEl.appendChild(autoWrap);
+
+  const combo2Ditems = currentHMode === 'sp3' ? [] : hybrids.map(s => ({ id:s.id, label:'ψ'+(s.hybridIndex+1) }))
+    .concat(unhybrids.map(s => ({ id:s.id, label:pTypeLabel(s.id)+' (unhybridized)', refStyle:true })));
+  buildCheckRow(comboChecks2DEl, combo2Ditems, comboState2D, () => { if (currentView === '2d') draw2D(); }, true);
+}
+
+
+
+/* ---------------------------------------------------------
+   2D — smooth vector-drawn lobes (radial gradients), one
+   orbital per box, with its own axes. No pixel sampling.
+--------------------------------------------------------- */
+function drawSmoothBlob(ctx, cx, cy, radius, hex) {
+  const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, radius);
+  grad.addColorStop(0, rgba(hex,0.98));
+  grad.addColorStop(0.55, rgba(hex,0.62));
+  grad.addColorStop(1, rgba(hex,0.04));
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = rgba(hex,0.7); ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(cx, cy, radius*0.99, 0, Math.PI*2); ctx.stroke();
+}
+
+function drawSmoothLobe(ctx, cx, cy, angleRad, length, width, hex) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angleRad);
+  const d = length*0.52;
+  const grad = ctx.createRadialGradient(d*0.6,0,1, d,0,length*0.55);
+  grad.addColorStop(0, rgba(hex,0.98));
+  grad.addColorStop(0.55, rgba(hex,0.60));
+  grad.addColorStop(1, rgba(hex,0.03));
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.ellipse(d, 0, length*0.52, width*0.5, 0, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = rgba(hex,0.65); ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.ellipse(d, 0, length*0.52*0.99, width*0.5*0.99, 0, 0, Math.PI*2); ctx.stroke();
+  ctx.restore();
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+
+// Draws text on a small opaque rounded chip so labels stay legible and
+// visually distinct even when two of them end up close together (an
+// axis label next to an orbital title, or a hybrid label next to the
+// x/y axis label when a lobe points right along one of them).
+function drawChipText(ctx, x, y, text, opts) {
+  if (!text) return;
+  opts = opts || {};
+  const font = opts.font || 'bold 13px system-ui';
+  const color = opts.color || '#e7f0ff';
+  const align = opts.align || 'center';
+  const bg = opts.bg || 'rgba(5,8,13,0.82)';
+  ctx.save();
+  ctx.font = font;
+  const sizeMatch = font.match(/(\d+)px/);
+  const fontSize = sizeMatch ? parseInt(sizeMatch[1], 10) : 13;
+  const tw = ctx.measureText(text).width;
+  const padX = 6, padY = 3;
+  const boxW = tw + padX*2, boxH = fontSize + padY*2;
+  let boxX = x - padX;
+  if (align === 'center') boxX = x - tw/2 - padX;
+  else if (align === 'right') boxX = x - tw - padX;
+  const boxY = y - boxH/2;
+  ctx.fillStyle = bg;
+  roundRectPath(ctx, boxX, boxY, boxW, boxH, 5);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
+
+function drawAxis2D(ctx, cx, cy, angleRad, length, label) {
+  const dx = Math.cos(angleRad), dy = -Math.sin(angleRad);
+  ctx.save();
+  ctx.strokeStyle = AXIS_COLOR;
+  ctx.fillStyle = AXIS_COLOR;
+  ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  // Extends the full length on BOTH sides of the nucleus, not just a
+  // short stub behind an otherwise one-sided arrow.
+  ctx.moveTo(cx - dx*length, cy - dy*length);
+  ctx.lineTo(cx + dx*length, cy + dy*length);
+  ctx.stroke();
+  // arrowhead at the positive end only, showing the labeled direction
+  const ah = 10, ang = Math.atan2(dy,dx);
+  ctx.beginPath();
+  ctx.moveTo(cx+dx*length, cy+dy*length);
+  ctx.lineTo(cx+dx*length - ah*Math.cos(ang-0.4), cy+dy*length - ah*Math.sin(ang-0.4));
+  ctx.lineTo(cx+dx*length - ah*Math.cos(ang+0.4), cy+dy*length - ah*Math.sin(ang+0.4));
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  if (label) {
+    drawChipText(ctx, cx+dx*(length+16), cy+dy*(length+16), label, { font:'14px system-ui', color:AXIS_COLOR });
+  }
+}
+
+// Decides how to draw an orbital's own 2D slice:
+//  - anything confined to the xy-plane (s, px, py, and every sp/sp2
+//    hybrid) gets drawn in a REAL fixed x/y frame, rotated to its true
+//    angle — this is what actually shows orientation correctly,
+//    instead of every lobe looking identical and only the tiny label
+//    text telling you which way it "really" points.
+//  - pure p_z gets a fixed x/z frame (it has no extent in xy at all).
+//  - true 3D diagonal directions (sp3 hybrids) have no flat 2-axis
+//    frame that can show them without distortion, so those fall back
+//    to "this orbital's own axis, drawn at full length", labeled with
+//    its literal direction vector instead of a fake x/y/z letter.
+function get2DRenderFrame(spec) {
+  const d = spec.dir;
+  const isPureZAxis = spec.kind === 'p' && Math.abs(d[2]) > 0.5 && Math.abs(d[0]) < 0.4 && Math.abs(d[1]) < 0.4;
+  if (isPureZAxis) {
+    return { hLabel:'x', vLabel:'z', lobeAngle:0, diagonal:false };
+  }
+  if (Math.abs(d[2]) < 0.001) {
+    const angle = (d[0] !== 0 || d[1] !== 0) ? -Math.atan2(d[1], d[0]) : 0;
+    return { hLabel:'x', vLabel:'y', lobeAngle:angle, diagonal:false };
+  }
+  const label = spec.rawDir ? '(' + spec.rawDir.join(',') + ')' : 'ψ axis';
+  return { hLabel:label, vLabel:'', lobeAngle:0, diagonal:true };
+}
+
+function renderOrbitalCell2D(canvas, spec) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (w === 0 || h === 0) return;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle = '#05080d'; ctx.fillRect(0,0,w,h);
+
+  // Reserve a strip at the top purely for the orbital's title, and
+  // center the orbital + axes in the space below it, so the title
+  // never sits on top of an axis label.
+  const titleMargin = 24;
+  const cx = w/2, cy = titleMargin + (h-titleMargin)/2;
+  const R = Math.min(w, h-titleMargin) * 0.215;
+
+  const frame = get2DRenderFrame(spec);
+  drawAxis2D(ctx, cx, cy, 0, R*1.9, frame.hLabel);
+  drawAxis2D(ctx, cx, cy, Math.PI/2, R*1.9, frame.vLabel);
+
+  const posHex = spec.isRef ? REF_POS_HEX : POS_HEX;
+  const negHex = spec.isRef ? REF_NEG_HEX : NEG_HEX;
+
+  if (spec.kind === 's') {
+    drawSmoothBlob(ctx, cx, cy, R*0.85, posHex);
+  } else if (spec.kind === 'p') {
+    drawSmoothLobe(ctx, cx, cy, frame.lobeAngle, R*1.55, R*0.85, posHex);
+    drawSmoothLobe(ctx, cx, cy, frame.lobeAngle+Math.PI, R*1.55, R*0.85, negHex);
+  } else if (spec.kind === 'hybrid') {
+    drawSmoothLobe(ctx, cx, cy, frame.lobeAngle, R*1.85, R*0.95, posHex);
+    drawSmoothLobe(ctx, cx, cy, frame.lobeAngle+Math.PI, R*0.78, R*0.55, negHex);
+  }
+
+  // nucleus
+  ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI*2);
+  ctx.fillStyle = '#fff3c4'; ctx.shadowColor = '#fff3c4'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
+
+  // title, pinned in its own reserved strip at the very top
+  drawChipText(ctx, w/2, titleMargin*0.62, spec.kind === 'hybrid' ? 'ψ'+(spec.hybridIndex+1) : spec.label, {
+    font:'bold 14px system-ui', color: spec.isRef ? '#aab3c2' : '#e7f0ff'
+  });
+}
+
+function buildGrid2D(container, specs, prefix) {
+  container.innerHTML = '';
+  if (specs.length === 0) {
+    container.style.gridTemplateColumns = '1fr';
+    container.innerHTML = '<div class="empty-msg">Nothing selected</div>';
+    return;
+  }
+  container.style.gridTemplateColumns = `repeat(${specs.length}, 1fr)`;
+  specs.forEach(spec => {
+    const cellWrap = document.createElement('div');
+    const canvas = document.createElement('canvas');
+    canvas.className = 'cellCanvas';
+    canvas.id = prefix + '_' + spec.id;
+    cellWrap.appendChild(canvas);
+    container.appendChild(cellWrap);
+  });
+}
+
+function renderHybridCombo2D(canvas, hybridSpecs, unhybridSpecs) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (w === 0 || h === 0) return;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle = '#05080d'; ctx.fillRect(0,0,w,h);
+
+  const topMargin = 34;
+  const cx = w/2, cy = topMargin + (h-topMargin)/2;
+  const R = Math.min(w, h-topMargin) * 0.19;
+
+  drawAxis2D(ctx, cx, cy, 0, R*1.8, 'x');
+  drawAxis2D(ctx, cx, cy, Math.PI/2, R*1.8, 'y');
+
+  hybridSpecs.forEach(spec => {
+    const screenAngle = -Math.atan2(spec.dir[1], spec.dir[0]);
+    drawSmoothLobe(ctx, cx, cy, screenAngle, R*1.85, R*0.95, POS_HEX);
+    drawSmoothLobe(ctx, cx, cy, screenAngle + Math.PI, R*0.78, R*0.55, NEG_HEX);
+  });
+
+  // Unhybridized p orbitals that lie IN this xy slice (like 2p_y when
+  // sp only hybridizes p_x) draw as real symmetric lobes, just in the
+  // muted reference color. Ones pointing OUT of this slice (like 2p_z)
+  // can't be drawn as a lobe here at all — they'd just be a point — so
+  // those get the standard physics out-of-page / into-page circle
+  // symbols instead.
+  const inPlane = unhybridSpecs.filter(s => Math.abs(s.dir[2]) < 0.5);
+  const outOfPlane = unhybridSpecs.filter(s => Math.abs(s.dir[2]) >= 0.5);
+
+  inPlane.forEach(spec => {
+    const screenAngle = -Math.atan2(spec.dir[1], spec.dir[0]);
+    drawSmoothLobe(ctx, cx, cy, screenAngle, R*1.55, R*0.85, REF_POS_HEX);
+    drawSmoothLobe(ctx, cx, cy, screenAngle + Math.PI, R*1.55, R*0.85, REF_NEG_HEX);
+  });
+
+  outOfPlane.forEach((spec, i) => {
+    const pr = Math.max(8, R*0.16);
+    const baseX = cx - (outOfPlane.length-1)*pr*3 + i*pr*6.4;
+    const outPos = { x: baseX - pr*2.6, y: topMargin*0.55 };
+    const inPos  = { x: baseX + pr*2.6, y: topMargin*0.55 };
+    ctx.save();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(REF_POS_HEX, 0.95);
+    ctx.beginPath(); ctx.arc(outPos.x, outPos.y, pr, 0, Math.PI*2); ctx.stroke();
+    ctx.fillStyle = rgba(REF_POS_HEX, 0.95);
+    ctx.beginPath(); ctx.arc(outPos.x, outPos.y, pr*0.32, 0, Math.PI*2); ctx.fill();
+
+    ctx.strokeStyle = rgba(REF_NEG_HEX, 0.95);
+    ctx.beginPath(); ctx.arc(inPos.x, inPos.y, pr, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(inPos.x-pr*0.55, inPos.y-pr*0.55); ctx.lineTo(inPos.x+pr*0.55, inPos.y+pr*0.55);
+    ctx.moveTo(inPos.x+pr*0.55, inPos.y-pr*0.55); ctx.lineTo(inPos.x-pr*0.55, inPos.y+pr*0.55);
+    ctx.stroke();
+    ctx.restore();
+
+    const ptype = pTypeLabel(spec.id).replace(/<\/?sub>/g,'');
+    drawChipText(ctx, outPos.x, outPos.y + pr + 12, ptype+' toward you', { font:'11px system-ui', color:'#aab3c2' });
+    drawChipText(ctx, inPos.x, inPos.y + pr + 12, ptype+' away', { font:'11px system-ui', color:'#aab3c2' });
+  });
+
+  // nucleus
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI*2);
+  ctx.fillStyle = '#fff3c4'; ctx.shadowColor = '#fff3c4'; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
+
+  // label near each visible hybrid's big-lobe tip, pushed out well
+  // past the axis tips so it never collides with the x/y axis labels
+  hybridSpecs.forEach(spec => {
+    const screenAngle = -Math.atan2(spec.dir[1], spec.dir[0]);
+    const tipR = R*1.85*1.04 + 30;
+    const lx = cx + Math.cos(screenAngle)*tipR, ly = cy + Math.sin(screenAngle)*tipR;
+    drawChipText(ctx, lx, ly, 'ψ'+(spec.hybridIndex+1), { font:'bold 13px system-ui', color:'#e7f0ff' });
+  });
+
+  if (hybridSpecs.length === 0 && unhybridSpecs.length === 0) {
+    ctx.fillStyle = '#6b7785';
+    ctx.font = '13px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('Nothing selected', cx, cy);
+  }
+}
+
+function draw2D() {
+  const pures = pureVisible();
+  const hybrids = hybridVisible();
+  buildGrid2D(beforeGrid2D, pures, 'before2d');
+  buildGrid2D(afterGrid2D, hybrids, 'after2d');
+  pures.forEach(spec => renderOrbitalCell2D(document.getElementById('before2d_'+spec.id), spec));
+  hybrids.forEach(spec => renderOrbitalCell2D(document.getElementById('after2d_'+spec.id), spec));
+
+  if (currentHMode === 'sp3') {
+    // sp3's 4 hybrid directions point to tetrahedron corners — they are
+    // NOT coplanar, so no flat slice can show all of them undistorted.
+    // Showing a flattened projection here would misrepresent the real
+    // angles, so this combined panel is 3D-only for sp3.
+    const ctx = comboCanvas2D.getContext('2d');
+    const w = comboCanvas2D.clientWidth, h = comboCanvas2D.clientHeight;
+    if (w > 0 && h > 0) {
+      comboCanvas2D.width = w; comboCanvas2D.height = h;
+      ctx.fillStyle = '#05080d'; ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = '#8a93a3'; ctx.font = '14px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('sp³\'s 4 tetrahedral directions aren\'t coplanar —', w/2, h/2 - 12);
+      ctx.fillText('see the 3D combined view below for the real geometry.', w/2, h/2 + 12);
+    }
+    combo2DNoteEl.textContent = '';
+  } else {
+    renderHybridCombo2D(comboCanvas2D, comboVisible2D(), comboUnhybridVisible2D());
+    combo2DNoteEl.textContent = '';
+  }
+}
+
+/* ---------------------------------------------------------
+   3D — smooth, solid, lit "teardrop" lobes built as an actual
+   surface of revolution (not a raymarched shader): pinched to a
+   point at the nucleus, bulging in the middle, rounded at the
+   tip. Hybrid lobes use a much shorter/thinner profile for the
+   small back lobe to show the big/small asymmetry directly in
+   the geometry. Colors stay exactly the same phase convention
+   used everywhere else in this viewer (POS_HEX / NEG_HEX, or the
+   muted REF_* colors for the unhybridized 2pz reference).
+--------------------------------------------------------- */
+function createSurfaceGeometry(paramFn, uSeg, vSeg) {
+  uSeg = uSeg || 40; vSeg = vSeg || 28;
+  const vertices = [], indices = [];
+  for (let i = 0; i <= uSeg; i++) {
+    const u = i/uSeg;
+    for (let j = 0; j <= vSeg; j++) {
+      const v = j/vSeg;
+      const p = paramFn(u, v);
+      vertices.push(p.x, p.y, p.z);
+    }
+  }
+  for (let i = 0; i < uSeg; i++) {
+    for (let j = 0; j < vSeg; j++) {
+      const a=i*(vSeg+1)+j, b=(i+1)*(vSeg+1)+j, c=(i+1)*(vSeg+1)+j+1, d=i*(vSeg+1)+j+1;
+      indices.push(a,b,d, b,c,d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// theta sweeps from the tip (0) to the pinched nucleus point (pi/2);
+// power/fat shape exactly how quickly the tip rounds off and the
+// waist pinches in.
+function lobeMesh(o) {
+  const sign = o.sign||1, length = o.length||1.4, width = o.width||0.75;
+  const power = o.power||1.12, fat = o.fat||0.42;
+  const geo = createSurfaceGeometry((u,v) => {
+    const theta = u*Math.PI/2, phi = v*Math.PI*2, c = Math.max(Math.cos(theta), 0.0001);
+    const x = sign*length*Math.pow(c, power), r = width*Math.sin(theta)*Math.pow(c, fat);
+    return new THREE.Vector3(x, r*Math.cos(phi), r*Math.sin(phi));
+  });
+  const mat = new THREE.MeshPhongMaterial({
+    color: o.color, transparent:true, opacity: o.opacity==null?0.85:o.opacity, side:THREE.DoubleSide, shininess:78
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
+function orientXTo(obj, dirArr) {
+  const dir = new THREE.Vector3(dirArr[0], dirArr[1], dirArr[2]).normalize();
+  obj.quaternion.setFromUnitVectors(new THREE.Vector3(1,0,0), dir);
+  return obj;
+}
+
+function orientZTo(obj, dirArr) {
+  const dir = new THREE.Vector3(dirArr[0], dirArr[1], dirArr[2]).normalize();
+  obj.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), dir);
+  return obj;
+}
+
+// d_z2 boundary surface: two large lobes along ±z plus a smaller torus
+// ("doughnut") of opposite phase around the equator. Built as a surface
+// of revolution about z from the angular magnitude |3cos²θ − 1|, split
+// into the polar-lobe part (one phase) and the equatorial-torus part
+// (the other phase) so each can be colored correctly.
+function buildDz2(posHex, negHex) {
+  const group = new THREE.Group();
+  const SCALE = 1.85;
+  const thetaC = Math.acos(1/Math.sqrt(3)); // 54.7°, where 3cos²θ−1 = 0
+  function dz2Surface(thetaMin, thetaMax) {
+    return createSurfaceGeometry((u,v) => {
+      const theta = thetaMin + u*(thetaMax-thetaMin);
+      const phi = v*Math.PI*2;
+      const mag = Math.abs(3*Math.cos(theta)*Math.cos(theta) - 1) * SCALE;
+      const sx = Math.sin(theta)*Math.cos(phi), sy = Math.sin(theta)*Math.sin(phi), sz = Math.cos(theta);
+      return new THREE.Vector3(mag*sx, mag*sy, mag*sz);
+    }, 28, 48);
+  }
+  const matPos = new THREE.MeshPhongMaterial({ color:posHex, transparent:true, opacity:0.82, side:THREE.DoubleSide, shininess:78 });
+  const matNeg = new THREE.MeshPhongMaterial({ color:negHex, transparent:true, opacity:0.82, side:THREE.DoubleSide, shininess:78 });
+  group.add(new THREE.Mesh(dz2Surface(0, thetaC), matPos));          // top lobe
+  group.add(new THREE.Mesh(dz2Surface(Math.PI-thetaC, Math.PI), matPos)); // bottom lobe
+  group.add(new THREE.Mesh(dz2Surface(thetaC, Math.PI-thetaC), matNeg));  // equatorial torus
+  return group;
+}
+
+// d_x²−y² boundary surface: four lobes along ±x and ±y. The ±x pair is
+// one phase, the ±y pair the opposite phase.
+function buildDx2y2(posHex, negHex) {
+  const group = new THREE.Group();
+  const opts = { length:1.95, width:0.82, power:1.1, fat:0.4 };
+  const px = lobeMesh({ sign:1, color:posHex, opacity:0.84, ...opts });
+  const nx = lobeMesh({ sign:-1, color:posHex, opacity:0.84, ...opts });
+  group.add(px, nx); // both along x
+  const py = lobeMesh({ sign:1, color:negHex, opacity:0.84, ...opts });
+  const ny = lobeMesh({ sign:-1, color:negHex, opacity:0.84, ...opts });
+  const yg = new THREE.Group();
+  yg.add(py, ny);
+  yg.rotation.z = Math.PI/2; // rotate the x-aligned pair onto the y axis
+  group.add(yg);
+  return group;
+}
+
+function fitRadiusForSpec(spec) {
+  if (spec.kind === 's') return 1.35;
+  if (spec.kind === 'p') return 2.05;
+  if (spec.kind === 'dz2') return 2.4;
+  if (spec.kind === 'dx2y2') return 2.2;
+  return 2.55;
+}
+
+function buildOrbitalMesh3D(spec) {
+  const posHex = spec.isRef ? REF_POS_HEX : POS_HEX;
+  const negHex = spec.isRef ? REF_NEG_HEX : NEG_HEX;
+  const group = new THREE.Group();
+
+  if (spec.kind === 's') {
+    const geo = new THREE.SphereGeometry(1.05, 40, 28);
+    const mat = new THREE.MeshPhongMaterial({ color:posHex, transparent:true, opacity:0.5, side:THREE.DoubleSide, shininess:80 });
+    group.add(new THREE.Mesh(geo, mat));
+    return group;
+  }
+
+  if (spec.kind === 'p') {
+    group.add(lobeMesh({ sign:1,  length:1.7, width:0.86, color:posHex, opacity:0.84 }));
+    group.add(lobeMesh({ sign:-1, length:1.7, width:0.86, color:negHex, opacity:0.84 }));
+    return orientXTo(group, spec.dir);
+  }
+
+  if (spec.kind === 'dz2') {
+    return buildDz2(POS_HEX, NEG_HEX);
+  }
+
+  if (spec.kind === 'dx2y2') {
+    return buildDx2y2(POS_HEX, NEG_HEX);
+  }
+
+  // hybrid: big bonding lobe + small back lobe, pointed along spec.dir
+  group.add(lobeMesh({ sign:1,  length:2.35, width:0.80, color:posHex, opacity:0.86, power:1.03, fat:0.35 }));
+  group.add(lobeMesh({ sign:-1, length:0.66, width:0.32, color:negHex, opacity:0.80, power:1.05, fat:0.35 }));
+  return orientXTo(group, spec.dir);
+}
+
+function makeAxisSprite(text, color) {
+  const c = document.createElement('canvas'); c.width=64; c.height=64;
+  const g = c.getContext('2d');
+  g.font = '700 40px system-ui';
+  g.fillStyle = color; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(text, 32, 34);
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.5,0.5,1);
+  return sprite;
+}
+
+function addAxes3D(group, extent) {
+  const axes = [
+    { dir:[1,0,0], color:'#9aa6b3', label:'x' },
+    { dir:[0,1,0], color:'#7fd9a8', label:'y' },
+    { dir:[0,0,1], color:'#8aa6ff', label:'z' }
+  ];
+  const radius = Math.max(extent*0.032, 0.035);
+  const coneSize = Math.max(extent*0.055, 0.07);
+  axes.forEach(ax => {
+    const [dx,dy,dz] = ax.dir;
+    const dirVec = new THREE.Vector3(dx,dy,dz);
+    const cyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, extent*2, 10),
+      new THREE.MeshBasicMaterial({ color: ax.color, transparent:true, opacity:0.8 })
+    );
+    cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dirVec);
+    group.add(cyl);
+
+    // arrowhead at the positive tip showing the axis direction
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(coneSize, coneSize*2.6, 14),
+      new THREE.MeshBasicMaterial({ color: ax.color })
+    );
+    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dirVec);
+    cone.position.set(dx*extent, dy*extent, dz*extent);
+    group.add(cone);
+
+    const sprite = makeAxisSprite(ax.label, ax.color);
+    sprite.position.set(dx*extent*1.28, dy*extent*1.28, dz*extent*1.28);
+    group.add(sprite);
+  });
+}
+
+const NUCLEUS_GEO = new THREE.SphereGeometry(0.07, 20, 14);
+const NUCLEUS_MAT = new THREE.MeshBasicMaterial({ color:0xfff3c4 });
+
+// A fixed oblique viewing direction shared by every cell, so every
+// orbital is seen from the same generic 3/4 angle (never edge-on,
+// never straight down its own axis).
+const VIEW_DIR = new THREE.Vector3(0.55, 0.5, 0.68).normalize();
+
+function computeFitDistance(radius, aspect, vFovDeg, margin) {
+  const vHalf = (vFovDeg/2) * Math.PI/180;
+  const distV = radius / Math.tan(vHalf) * margin;
+  const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+  const distH = radius / Math.tan(hHalf) * margin;
+  return Math.max(distV, distH);
+}
+
+function makeCell3D(spec) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x05080d);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
+
+  scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x0a0e16, 0.6));
+  const l1 = new THREE.DirectionalLight(0xffffff, 1.1); l1.position.set(3,5,4); scene.add(l1);
+  const l2 = new THREE.DirectionalLight(0x99b6ff, 0.5); l2.position.set(-3,1,-2); scene.add(l2);
+
+  const fitR = fitRadiusForSpec(spec);
+  const spinGroup = new THREE.Group();
+  spinGroup.add(new THREE.Mesh(NUCLEUS_GEO, NUCLEUS_MAT));
+  spinGroup.add(buildOrbitalMesh3D(spec));
+  addAxes3D(spinGroup, fitR * 0.95);
+  scene.add(spinGroup);
+
+  // small floating title sprite above the orbital
+  const c = document.createElement('canvas'); c.width=256; c.height=64;
+  const g = c.getContext('2d');
+  g.font = '700 32px system-ui'; g.fillStyle = spec.isRef ? '#aab3c2' : '#eaf2ff';
+  g.textAlign='center'; g.textBaseline='middle';
+  const titleText = spec.kind === 'hybrid' ? 'ψ'+(spec.hybridIndex+1) : spec.label;
+  g.fillText(titleText, 128, 32);
+  const tex = new THREE.CanvasTexture(c);
+  const titleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false }));
+  titleSprite.scale.set(fitR*0.8, fitR*0.2, 1);
+  titleSprite.position.set(0, fitR*1.18, 0);
+  scene.add(titleSprite);
+
+  return { scene, camera, spinGroup, fitRadius: fitR };
+}
+
+function makeRowRenderer(container) {
+  const renderer = new THREE.WebGLRenderer({ antialias:true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
+  renderer.domElement.style.display = 'block';
+  container.innerHTML = '';
+  container.appendChild(renderer.domElement);
+  const row = { container, renderer, cells:[], layout:[], zoomFactor:1.0 };
+  renderer.domElement.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    row.zoomFactor = Math.max(0.4, Math.min(3.0, row.zoomFactor * (1 + e.deltaY*0.0012)));
+    layoutRow(row);
+  }, { passive:false });
+  return row;
+}
+
+function layoutRow(row) {
+  const rect = row.container.getBoundingClientRect();
+  const w = Math.max(200, rect.width), h = Math.max(180, rect.height);
+  row.renderer.setSize(w, h, false);
+  const n = row.cells.length || 1;
+  // Round each cell boundary to whole pixels (rather than a single
+  // unrounded cellW repeated n times) so the edges of adjacent cells
+  // always line up exactly and the last cell's right edge lands exactly
+  // on the canvas edge instead of drifting past it from rounding error.
+  row.layout = row.cells.map((_, i) => {
+    const x0 = Math.round(i * w / n);
+    const x1 = Math.round((i+1) * w / n);
+    return { x: x0, w: x1 - x0, h };
+  });
+  row.cells.forEach((cell, i) => {
+    const aspect = row.layout[i].w / h;
+    cell.camera.aspect = aspect;
+    cell.camera.updateProjectionMatrix();
+    const dist = computeFitDistance(cell.fitRadius, aspect, 42, 1.18) * row.zoomFactor;
+    cell.camera.position.copy(VIEW_DIR).multiplyScalar(dist);
+    cell.camera.lookAt(0, 0, 0);
+  });
+}
+
+const rows = {};
+
+function disposeCell(cell) {
+  cell.scene.traverse(obj => {
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) {
+      if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose?.());
+      else obj.material.dispose?.();
+    }
+  });
+}
+
+function buildRow(rowKey, container, specs) {
+  if (!rows[rowKey]) rows[rowKey] = makeRowRenderer(container);
+  const row = rows[rowKey];
+  row.cells.forEach(disposeCell);
+  row.cells = specs.map(spec => makeCell3D(spec));
+  layoutRow(row);
+}
+
+function buildAll3D() {
+  buildRow('before', before3DWrap, pureVisible());
+  buildRow('after', after3DWrap, hybridVisible());
+}
+
+/* ---------------------------------------------------------
+   COMBO SECTION — all sp2 hybrids together in one shared
+   coordinate system, with real mouse-drag rotation + zoom
+   (OrbitControls) and its own auto-rotate toggle, independent
+   of the per-orbital grid above.
+--------------------------------------------------------- */
+let comboViewer = null;
+
+function makeComboViewer(container) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x05080d);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 80);
+
+  const renderer = new THREE.WebGLRenderer({ antialias:true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
+  renderer.domElement.style.display = 'block';
+  container.innerHTML = '';
+  container.appendChild(renderer.domElement);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.target.set(0,0,0);
+  controls.rotateSpeed = 0.95;
+  controls.zoomSpeed = 0.9;
+  controls.minDistance = 3;
+  controls.maxDistance = 28;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
+  controls.autoRotate = comboAutoRotateOn;
+  controls.autoRotateSpeed = 1.2;
+  controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+
+  scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x0a0e16, 0.6));
+  const l1 = new THREE.DirectionalLight(0xffffff, 1.2); l1.position.set(4,6,5); scene.add(l1);
+  const l2 = new THREE.DirectionalLight(0x99b6ff, 0.55); l2.position.set(-4,2,-3); scene.add(l2);
+
+  const group = new THREE.Group();
+  addAxes3D(group, fitRadiusForSpec({kind:'hybrid'}) * 0.95);
+  scene.add(group);
+
+  camera.position.copy(VIEW_DIR).multiplyScalar(computeFitDistance(fitRadiusForSpec({kind:'hybrid'}), 1, 45, 1.3));
+  camera.lookAt(0,0,0);
+  controls.update();
+
+  return { container, scene, camera, renderer, controls, group, meshes:[] };
+}
+
+function disposeObject3D(obj) {
+  obj.traverse(child => {
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) {
+      if (Array.isArray(child.material)) child.material.forEach(m => m.dispose?.());
+      else child.material.dispose?.();
+    }
+  });
+}
+
+function buildComboScene() {
+  if (!comboViewer) comboViewer = makeComboViewer(comboWrap);
+  const v = comboViewer;
+  v.meshes.forEach(m => { v.group.remove(m); disposeObject3D(m); });
+  v.meshes = comboVisible().map(spec => {
+    const mesh = buildOrbitalMesh3D(spec);
+    v.group.add(mesh);
+    return mesh;
+  });
+}
+
+function resizeCombo() {
+  if (!comboViewer) return;
+  const rect = comboViewer.container.getBoundingClientRect();
+  const w = Math.max(200, rect.width), h = Math.max(180, rect.height);
+  comboViewer.renderer.setSize(w, h, false);
+  comboViewer.camera.aspect = w / h;
+  comboViewer.camera.updateProjectionMatrix();
+}
+
+function renderCombo() {
+  if (!comboViewer) return;
+  comboViewer.controls.autoRotate = comboAutoRotateOn;
+  comboViewer.controls.update();
+  comboViewer.renderer.render(comboViewer.scene, comboViewer.camera);
+}
+
+function renderRow(row) {
+  if (!row || row.cells.length === 0) {
+    if (row) row.renderer.clear();
+    return;
+  }
+  row.renderer.setScissorTest(true);
+  row.cells.forEach((cell, i) => {
+    if (autoRotate3DEl.checked) cell.spinGroup.rotation.y += 0.006;
+    const rect = row.layout[i];
+    if (!rect) return;
+    row.renderer.setViewport(rect.x, 0, rect.w, rect.h);
+    row.renderer.setScissor(rect.x, 0, rect.w, rect.h);
+    row.renderer.render(cell.scene, cell.camera);
+  });
+}
+
+function animate3D() {
+  requestAnimationFrame(animate3D);
+  if (currentView === '3d') {
+    renderRow(rows.before);
+    renderRow(rows.after);
+    renderCombo();
+  }
+}
+
+function resizeAll3D() {
+  if (rows.before) layoutRow(rows.before);
+  if (rows.after) layoutRow(rows.after);
+  resizeCombo();
+}
+window.addEventListener('resize', resizeAll3D);
+
+/* ---------------------------------------------------------
+   VIEW SWITCHING + WIRING
+--------------------------------------------------------- */
+function switchView(view) {
+  currentView = view;
+  btn2d.classList.toggle('active', view === '2d');
+  btn3d.classList.toggle('active', view === '3d');
+  panel2d.classList.toggle('hidden', view !== '2d');
+  panel3d.classList.toggle('hidden', view !== '3d');
+
+  if (view === '2d') {
+    footerNote.textContent = 'Each box is one orbital, shown on its own with its own axes — nothing is combined or summed together.';
+    draw2D();
+  } else {
+    footerNote.textContent = 'Each box is one orbital: a smooth, solid lobe pinched at the nucleus and rounded at the tip, with its own x/y/z axes. Scroll over a row to zoom in/out; use the "Auto-rotate" checkbox on the left to pause the spin.';
+    buildAll3D();
+    buildComboScene();
+    resizeAll3D();
+  }
+}
+
+function refresh() {
+  if (currentView === '2d') draw2D();
+  else buildAll3D();
+}
+
+btn2d.addEventListener('click', () => { if (!btn2d.disabled) switchView('2d'); });
+btn3d.addEventListener('click', () => switchView('3d'));
+
+function updateModeText(mode) {
+  const def = MODE_DEFS[mode];
+  modeTitleEl.textContent = def.title;
+  modeFormulaEl.textContent = def.formula;
+  modeFormulaNoteEl.textContent = def.formulaNote;
+  modeNotesEl.innerHTML = def.notes.map(n => '<li>'+n+'</li>').join('');
+  const countWord = def.hybridDirs.length===2 ? 'two' : def.hybridDirs.length===3 ? 'three' : 'four';
+  const afterLabel = def.label + ' hybrid orbitals — after mixing';
+  afterTitle2DEl.textContent = afterLabel;
+  afterTitle3DEl.textContent = afterLabel;
+  const comboLabel = 'All ' + countWord + ' ' + def.label + ' hybrids together — one coordinate system';
+  comboTitle2DEl.textContent = comboLabel;
+  comboTitle3DEl.textContent = comboLabel;
+}
+
+function setMode(mode) {
+  currentHMode = mode;
+  document.querySelectorAll('.hybrid-mode-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-hmode') === mode));
+  resetStateForMode(mode);
+  updateModeText(mode);
+  renderAllCheckLists();
+
+  const def = MODE_DEFS[mode];
+  if (def.threeDOnly) {
+    // d-orbital hybridizations are inherently 3D — a flat slice can't
+    // honestly show a trigonal-bipyramidal or octahedral arrangement —
+    // so these modes lock to the 3D view and disable the 2D button.
+    btn2d.disabled = true;
+    btn2d.style.opacity = '0.4';
+    btn2d.style.cursor = 'not-allowed';
+    btn2d.title = mode.toUpperCase() + ' is 3D-only';
+    switchView('3d');
+  } else {
+    btn2d.disabled = false;
+    btn2d.style.opacity = '';
+    btn2d.style.cursor = 'pointer';
+    btn2d.title = '';
+    refresh();
+    if (comboViewer) buildComboScene();
+  }
+}
+
+document.querySelectorAll('.hybrid-mode-btn').forEach(btn =>
+  btn.addEventListener('click', () => setMode(btn.getAttribute('data-hmode')))
+);
+
+function animate2D() { requestAnimationFrame(animate2D); }
+
+resetStateForMode(currentHMode);
+updateModeText(currentHMode);
+renderAllCheckLists();
+draw2D();
+animate2D();
+animate3D();
+</script>
+
+<button id="aboutInfoBtn" style="position:fixed;bottom:16px;left:16px;z-index:9999;width:38px;height:38px;border-radius:50%;background:#2d69ff;color:#fff;border:none;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.35);" title="About this tool">i</button>
+<div id="aboutOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:10000;align-items:center;justify-content:center;">
+  <div style="background:#141b25;color:#e9f3ff;max-width:560px;width:90%;max-height:80vh;overflow:auto;border-radius:12px;padding:22px 26px;box-shadow:0 20px 50px rgba(0,0,0,0.5);font-family:system-ui,sans-serif;border-left:5px solid #72a7ff;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 style="margin:0;color:#72a7ff;font-size:16px;">ℹ️ About This Tool</h3>
+      <button id="aboutCloseBtn" style="background:none;border:none;color:#aeb9c9;font-size:20px;cursor:pointer;">&times;</button>
+    </div>
+    <div style="font-size:13.5px;line-height:1.65;color:#dde6f2;">
+      <p><strong>What it does:</strong> Explains and visualizes orbital hybridization — how an atom's s, p, and (for higher types) d orbitals mix into equivalent hybrid orbital sets. Covers sp, sp², sp³, sp³d, and sp³d² hybridization, showing 2D cross-sections for the simpler types and full 3D shapes for all types, since sp³d and sp³d² geometries cannot be shown honestly on a flat slice.</p>
+      <p><strong>How it works:</strong> Hybrid orbital geometries are pre-defined per hybridization type and rendered using HTML canvas (2D) and the <code>Three.js</code> graphics engine (3D, loaded from an external CDN).</p>
+      <p><strong>Offline use:</strong> The 2D diagrams and explanatory text work without internet, but the 3D viewers require an internet connection to load Three.js.</p>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var btn=document.getElementById('aboutInfoBtn');
+  var ov=document.getElementById('aboutOverlay');
+  var close=document.getElementById('aboutCloseBtn');
+  if(btn){btn.addEventListener('click',function(){ov.style.display='flex';});}
+  if(close){close.addEventListener('click',function(){ov.style.display='none';});}
+  if(ov){ov.addEventListener('click',function(e){ if(e.target===ov) ov.style.display='none'; });}
+})();
+</script>
+</body>
+</html>

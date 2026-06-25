@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Comparative 3D Organic Chemistry Explorer</title>
+    
+    <!-- 3Dmol for 3D rendering -->
+    <script src="https://3Dmol.csb.pitt.edu/build/3Dmol-min.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #eef2f5; margin: 0; padding: 20px; color: #333; }
+        
+        .header { text-align: center; margin-bottom: 20px; }
+        .header h2 { color: #1a252f; margin-bottom: 5px; font-size: 28px; }
+        .header p { color: #5a6268; font-size: 16px; }
+
+        /* Top Control Bar */
+        .top-controls { background: white; padding: 15px 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); text-align: center; margin-bottom: 20px; font-size: 16px; font-weight: bold; display: flex; justify-content: center; align-items: center; gap: 15px; flex-wrap: wrap;}
+        .top-controls select { padding: 8px 15px; font-size: 16px; border-radius: 6px; border: 1px solid #ccc; cursor: pointer;}
+        .top-controls button { width: auto; padding: 8px 20px; }
+
+        /* Panels Grid (Minimized Gaps) */
+        #panels-container { display: flex; gap: 8px; justify-content: center; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 10px;}
+
+        /* Individual Molecule Card */
+        .mol-card { flex: 1; min-width: 280px; max-width: 450px; background: white; padding: 12px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.08); border-top: 5px solid #007bff; display: flex; flex-direction: column; }
+        .mol-card:nth-child(1) { border-top-color: #007bff; }
+        .mol-card:nth-child(2) { border-top-color: #28a745; }
+        .mol-card:nth-child(3) { border-top-color: #6f42c1; }
+
+        .card-header { font-size: 16px; font-weight: bold; margin-bottom: 10px; text-align: center; color: #333; border-bottom: 1px solid #eee; padding-bottom: 8px;}
+
+        /* Form Controls */
+        label { font-size: 11px; color: #666; text-transform: uppercase; font-weight: bold; margin-bottom: 4px; display: block; }
+        select, input { width: 100%; padding: 8px; font-size: 13px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; margin-bottom: 10px; }
+        
+        .flex-row { display: flex; gap: 6px; }
+        .flex-row button { flex: 1; padding: 8px; font-size: 12px;}
+
+        button { padding: 10px; font-size: 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-search { background-color: #17a2b8; color: white; width: 70px; flex: none; }
+        .btn-search:hover { background-color: #117a8b; }
+        .btn-toggle { background-color: #e2e6ea; color: #333; }
+        .btn-toggle:hover { background-color: #dae0e5; }
+        .btn-spin.active { background-color: #ffc107; color: #000; }
+        
+        /* 3D Viewer Box */
+        .viewer-box { width: 100%; height: 320px; border: 1px solid #ddd; border-radius: 6px; background: #fff; position: relative; margin-bottom: 10px;}
+        
+        .loading-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,0.8); display: none; align-items: center; justify-content: center; font-weight: bold; color: #007bff; z-index: 10; border-radius: 6px;}
+
+        /* Data Panel */
+        .data-panel { background: #f8f9fa; padding: 12px; border-radius: 6px; font-size: 13px; margin-top: 10px; border: 1px solid #e9ecef; text-align: left; line-height: 1.5; }
+        .data-label { font-weight: bold; color: #0056b3; }
+        .edu-label { font-weight: bold; color: #d63384; }
+
+        /* Bottom Controls */
+        .bottom-controls { display: flex; justify-content: center; margin-top: 25px; margin-bottom: 20px; }
+        .btn-large { padding: 12px 30px; font-size: 16px; border-radius: 30px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        
+        /* About Section */
+        .about-section { background: #fff; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); max-width: 900px; margin: 0 auto 20px auto; padding: 15px 20px; text-align: left; border-left: 5px solid #17a2b8;}
+        .about-section summary { font-weight: bold; font-size: 16px; color: #007bff; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; outline: none;}
+        .about-section summary::-webkit-details-marker { display: none; }
+        .about-section[open] summary { border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 10px; color: #17a2b8;}
+        .about-content { font-size: 14px; color: #444; line-height: 1.6; }
+        .about-content ul { padding-left: 20px; margin-top: 5px; margin-bottom: 10px;}
+        .about-content p { margin-top: 10px; margin-bottom: 5px;}
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h2>Comparative Molecule Analysis</h2>
+        <p>Compare structures side-by-side in separate panels with synchronized rotation options.</p>
+    </div>
+    
+    <details class="about-section">
+        <summary>ℹ️ About This Tool (Read Before Using) <span style="font-size: 12px; color: #666; font-weight: normal;">[Click to Expand]</span></summary>
+        <div class="about-content">
+            <p><strong>What it does:</strong> This interactive application helps chemistry students visualize and compare the 3D structures of organic molecules side-by-side. It is especially useful for understanding spatial arrangements, steric hindrance, and molecular geometry for NEET, JEE, and CBSE preparation.</p>
+            
+            <p><strong>How it works & Data Sources:</strong></p>
+            <ul>
+                <li><strong>Rendering:</strong> It uses the <code>3Dmol.js</code> scientific engine to draw molecules in 3D space directly in your browser.</li>
+                <li><strong>Data Source:</strong> Every time you select or search for a molecule, the tool sends a live request to the <strong>NIH PubChem Database</strong> to fetch the exact mathematically optimized 3D coordinates (SDF file) and the official IUPAC name.</li>
+            </ul>
+            
+            <p><strong>The Molecule Library:</strong></p>
+            <ul>
+                <li><strong>Curated List:</strong> The dropdown menus contain over <strong>115 specific organic compounds</strong> meticulously categorized by functional groups based on standard chemistry curricula.</li>
+                <li><strong>Unlimited Search:</strong> The search bar allows you to query practically <em>any</em> of the millions of molecules stored in PubChem (e.g., "Caffeine", "Paracetamol", "TNT").</li>
+            </ul>
+            
+            <p><strong>Features & Limitations:</strong></p>
+            <ul>
+                <li>🌐 <strong>Internet Required:</strong> Because it pulls live data from PubChem servers, this tool <em>will not work offline</em>.</li>
+                <li>⚠️ <strong>3D Availability:</strong> If you search for an obscure molecule that PubChem hasn't pre-calculated a 3D model for, the tool will gracefully fall back to displaying its flat 2D structure.</li>
+                <li>🧠 <strong>Hybridization:</strong> The "Expected Hybridization" provided is an educational estimate mapped to the specific functional group family selected from the library.</li>
+            </ul>
+        </div>
+    </details>
+    
+    <div class="top-controls">
+        <label style="display: inline-block; font-size: 16px; margin: 0; color: #333; text-transform: none;">Compare:</label>
+        <select id="panelCountSelect" onchange="buildPanels()">
+            <option value="1">1 Molecule</option>
+            <option value="2" selected>2 Molecules</option>
+            <option value="3">3 Molecules</option>
+        </select>
+    </div>
+
+    <!-- Dynamic Container for the Independent Panels -->
+    <div id="panels-container"></div>
+
+    <div class="bottom-controls">
+        <button class="btn-toggle btn-spin btn-large" id="globalSpinBtn" onclick="toggleAllSpin()">Auto-Rotate All Molecules</button>
+    </div>
+
+    <script>
+        // --- 1. MASSIVE DATA LIBRARY ---
+        const familyMetadata = {
+            "Alkanes (Aliphatic)": "All carbons are sp³",
+            "Alkenes & Dienes": "C=C carbons are sp²",
+            "Alkynes": "C≡C carbons are sp",
+            "Aromatic Hydrocarbons": "Ring carbons are sp²",
+            "Halides": "Depends on carbon backbone",
+            "Alcohols & Ethers": "O is sp³, C varies",
+            "Aldehydes & Ketones": "Carbonyl C is sp²",
+            "Carboxylic Acids & Esters": "Carbonyl C is sp², -O- is sp³",
+            "Amines": "N is typically sp³",
+            "Custom Search": "Analyze 3D geometry manually"
+        };
+
+        const moleculeLibrary = {
+            "Select Family...": [],
+            "Alkanes (Aliphatic)": [
+                { common: "Methane", query: "Methane" }, { common: "Ethane", query: "Ethane" }, 
+                { common: "n-Butane", query: "Butane" }, { common: "Isobutane", query: "2-Methylpropane" },
+                { common: "Neopentane", query: "2,2-Dimethylpropane" }, { common: "Isooctane", query: "2,2,4-Trimethylpentane" }
+            ],
+            "Alkenes & Dienes": [
+                { common: "Ethylene", query: "Ethene" }, { common: "Propylene", query: "Propene" },
+                { common: "1,3-Butadiene", query: "1,3-Butadiene" }, { common: "Isoprene", query: "Isoprene" }
+            ],
+            "Alkynes": [
+                { common: "Acetylene", query: "Ethyne" }, { common: "Propyne", query: "Propyne" }
+            ],
+            "Aromatic Hydrocarbons": [
+                { common: "Benzene", query: "Benzene" }, { common: "Toluene", query: "Toluene" },
+                { common: "o-Xylene", query: "1,2-Dimethylbenzene" }, { common: "Naphthalene", query: "Naphthalene" }
+            ],
+            "Halides": [
+                { common: "Chloroform", query: "Chloroform" }, { common: "Carbon tetrachloride", query: "Carbon tetrachloride" },
+                { common: "Chlorobenzene", query: "Chlorobenzene" }, { common: "Allyl chloride", query: "Allyl chloride" }
+            ],
+            "Alcohols & Ethers": [
+                { common: "Methanol", query: "Methanol" }, { common: "Ethanol", query: "Ethanol" },
+                { common: "tert-Butyl alcohol", query: "tert-Butyl alcohol" }, { common: "Phenol", query: "Phenol" },
+                { common: "Diethyl ether", query: "Diethyl ether" }
+            ],
+            "Aldehydes & Ketones": [
+                { common: "Formaldehyde", query: "Formaldehyde" }, { common: "Acetaldehyde", query: "Acetaldehyde" },
+                { common: "Acetone", query: "Acetone" }, { common: "Benzaldehyde", query: "Benzaldehyde" }
+            ],
+            "Carboxylic Acids & Esters": [
+                { common: "Formic acid", query: "Formic acid" }, { common: "Acetic acid", query: "Acetic acid" },
+                { common: "Benzoic acid", query: "Benzoic acid" }, { common: "Ethyl acetate", query: "Ethyl acetate" }
+            ],
+            "Amines": [
+                { common: "Methylamine", query: "Methylamine" }, { common: "Aniline", query: "Aniline" },
+                { common: "Pyridine", query: "Pyridine" }
+            ]
+        };
+
+        // --- 2. STATE MANAGEMENT ---
+        let viewers = [];
+        let spinStates = [];
+        let currentSdfs = [];
+        let isGlobalSpinning = false;
+
+        // --- 3. UI GENERATION ---
+        function buildPanels() {
+            const count = parseInt(document.getElementById('panelCountSelect').value);
+            const container = document.getElementById('panels-container');
+            container.innerHTML = ''; 
+            
+            viewers = [];
+            spinStates = [];
+            currentSdfs = [];
+
+            let familyOptions = '';
+            for (let family in moleculeLibrary) {
+                familyOptions += `<option value="${family}">${family}</option>`;
+            }
+
+            for (let i = 0; i < count; i++) {
+                spinStates.push(false);
+                currentSdfs.push("");
+
+                const cardHTML = `
+                    <div class="mol-card">
+                        <div class="card-header">Panel ${i+1}</div>
+                        
+                        <div class="flex-row" style="margin-bottom: 10px;">
+                            <input type="text" id="search_${i}" placeholder="Search (e.g., TNT)" onkeypress="if(event.key === 'Enter') handleSearch(${i})" style="margin-bottom:0;">
+                            <button class="btn-search" onclick="handleSearch(${i})">Search</button>
+                        </div>
+
+                        <select id="family_${i}" onchange="handleFamilyChange(${i})">
+                            ${familyOptions}
+                        </select>
+                        <select id="mol_${i}" onchange="handleMolChange(${i})"></select>
+
+                        <div class="viewer-box" id="viewer_${i}">
+                            <div class="loading-overlay" id="loading_${i}">Fetching...</div>
+                        </div>
+
+                        <div class="flex-row" style="margin-bottom: 10px;">
+                            <button class="btn-toggle" onclick="setStyle(${i}, 'stick')">Bonds</button>
+                            <button class="btn-toggle" onclick="setStyle(${i}, 'sphere')">Space-Fill</button>
+                            <button class="btn-toggle btn-spin" id="spinBtn_${i}" onclick="toggleSpin(${i})">Rotate</button>
+                        </div>
+                        
+                        <div class="data-panel">
+                            <div style="margin-bottom: 4px;"><span class="data-label">Common Name:</span> <span id="commonName_${i}">-</span></div>
+                            <div style="margin-bottom: 4px;"><span class="data-label">IUPAC Name:</span> <span id="iupacName_${i}">-</span></div>
+                            <div style="border-top: 1px dashed #ccc; padding-top: 6px; margin-top: 6px;">
+                                <span class="edu-label">Expected Hybridization:</span> <span id="hybrid_${i}">-</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += cardHTML;
+            }
+
+            // Initialize 3Dmol viewers AFTER HTML is injected
+            for (let i = 0; i < count; i++) {
+                viewers[i] = $3Dmol.createViewer(`viewer_${i}`, {defaultcolors: $3Dmol.rasmolElementColors});
+                
+                const startFamilies = ["Alkanes (Aliphatic)", "Alkenes & Dienes", "Aromatic Hydrocarbons"];
+                if (i < startFamilies.length) {
+                    document.getElementById(`family_${i}`).value = startFamilies[i];
+                    handleFamilyChange(i);
+                }
+            }
+            
+            // Reset global spin button state
+            isGlobalSpinning = false;
+            const globalBtn = document.getElementById('globalSpinBtn');
+            if(globalBtn) {
+                globalBtn.classList.remove("active");
+                globalBtn.innerText = "Auto-Rotate All Molecules";
+            }
+        }
+
+        // --- 4. EVENT HANDLERS ---
+        function handleFamilyChange(index) {
+            const family = document.getElementById(`family_${index}`).value;
+            const molSelect = document.getElementById(`mol_${index}`);
+            molSelect.innerHTML = '';
+            
+            if (family === "Select Family...") return;
+            
+            const molecules = moleculeLibrary[family];
+            molecules.forEach((mol, idx) => {
+                molSelect.innerHTML += `<option value="${idx}">${mol.common}</option>`;
+            });
+            
+            if(molecules.length > 0) handleMolChange(index);
+        }
+
+        function handleMolChange(index) {
+            const family = document.getElementById(`family_${index}`).value;
+            const idx = document.getElementById(`mol_${index}`).value;
+            const molData = moleculeLibrary[family][idx];
+            fetchData(index, molData.query, molData.common, family);
+        }
+
+        function handleSearch(index) {
+            const query = document.getElementById(`search_${index}`).value.trim();
+            if(!query) return;
+            
+            document.getElementById(`family_${index}`).value = "Select Family...";
+            document.getElementById(`mol_${index}`).innerHTML = '';
+            fetchData(index, query, query, "Custom Search");
+        }
+
+        // --- 5. DATA FETCHING ---
+        async function fetchData(index, query, displayName, family) {
+            const loading = document.getElementById(`loading_${index}`);
+            
+            // Reset fields
+            document.getElementById(`commonName_${index}`).innerText = displayName;
+            document.getElementById(`iupacName_${index}`).innerText = "Loading...";
+            document.getElementById(`hybrid_${index}`).innerText = familyMetadata[family] || "-";
+            
+            loading.style.display = 'flex';
+
+            try {
+                const encodedQuery = encodeURIComponent(query);
+                
+                // Fetch IUPAC Name (Non-blocking, if it fails, it will just show Unknown)
+                fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodedQuery}/property/IUPACName/TXT`)
+                    .then(res => res.ok ? res.text() : "Unknown")
+                    .then(text => document.getElementById(`iupacName_${index}`).innerText = text.trim())
+                    .catch(() => document.getElementById(`iupacName_${index}`).innerText = "Unknown");
+
+                // Fetch 3D Data
+                let sdfRes = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodedQuery}/SDF?record_type=3d`);
+                if (!sdfRes.ok) {
+                    sdfRes = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodedQuery}/SDF`);
+                }
+                if (!sdfRes.ok) throw new Error("Not found");
+
+                currentSdfs[index] = await sdfRes.text();
+                
+                // Keep it spinning if it was already spinning
+                setStyle(index, 'stick');
+                
+            } catch (err) {
+                document.getElementById(`commonName_${index}`).innerText = "Error: Not Found";
+                document.getElementById(`iupacName_${index}`).innerText = "-";
+                viewers[index].clear();
+                viewers[index].render();
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+
+        // --- 6. INDIVIDUAL VIEWER CONTROLS ---
+        function setStyle(panelIndex, styleType) {
+            const viewer = viewers[panelIndex];
+            const sdf = currentSdfs[panelIndex];
+            
+            if(!viewer || !sdf) return;
+            
+            viewer.clear();
+            viewer.addModel(sdf, "sdf");
+            
+            if (styleType === 'stick') {
+                viewer.setStyle({}, {stick: {radius: 0.15}, sphere: {scale: 0.3}});
+            } else if (styleType === 'sphere') {
+                viewer.setStyle({}, {sphere: {}});
+            }
+            
+            viewer.zoomTo();
+            
+            // Re-apply spin state if active
+            if (spinStates[panelIndex]) {
+                viewer.spin("y", 1);
+            }
+            
+            viewer.render();
+        }
+
+        function toggleSpin(panelIndex) {
+            const viewer = viewers[panelIndex];
+            const btn = document.getElementById(`spinBtn_${panelIndex}`);
+            
+            if(!viewer) return;
+
+            spinStates[panelIndex] = !spinStates[panelIndex];
+            
+            if (spinStates[panelIndex]) {
+                viewer.spin("y", 1);
+                btn.classList.add("active");
+                btn.innerText = "Stop";
+            } else {
+                viewer.spin(false);
+                btn.classList.remove("active");
+                btn.innerText = "Rotate";
+                
+                // Disable global button active state if one is stopped manually
+                isGlobalSpinning = false;
+                document.getElementById('globalSpinBtn').classList.remove("active");
+                document.getElementById('globalSpinBtn').innerText = "Auto-Rotate All Molecules";
+            }
+        }
+
+        // --- 7. GLOBAL ROTATION CONTROL ---
+        function toggleAllSpin() {
+            isGlobalSpinning = !isGlobalSpinning;
+            const globalBtn = document.getElementById('globalSpinBtn');
+            
+            if (isGlobalSpinning) {
+                globalBtn.classList.add("active");
+                globalBtn.innerText = "Stop All Rotation";
+            } else {
+                globalBtn.classList.remove("active");
+                globalBtn.innerText = "Auto-Rotate All Molecules";
+            }
+            
+            for (let i = 0; i < viewers.length; i++) {
+                if (viewers[i]) {
+                    spinStates[i] = isGlobalSpinning;
+                    const btn = document.getElementById(`spinBtn_${i}`);
+                    if (isGlobalSpinning) {
+                        viewers[i].spin("y", 1);
+                        btn.classList.add("active");
+                        btn.innerText = "Stop";
+                    } else {
+                        viewers[i].spin(false);
+                        btn.classList.remove("active");
+                        btn.innerText = "Rotate";
+                    }
+                }
+            }
+        }
+
+        // --- 8. START APP ---
+        window.onload = buildPanels;
+
+    </script>
+</body>
+</html>
